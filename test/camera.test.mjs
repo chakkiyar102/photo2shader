@@ -232,3 +232,53 @@ test('annotate page records dragged lines in photo pixels', async () => {
     await page.close();
   }
 });
+
+test('annotate page loads a draft and supports delete, relabel and size warning', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  try {
+    await page.goto(pathToFileURL(join(ROOT, 'camera/annotate.html')).href);
+    const src = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; return c.toDataURL('image/png'); });
+    await page.evaluate((s) => new Promise((res) => { window.__load(s); setTimeout(res, 300); }), src);
+    const draft = { image: [640, 480], lines: { x: [[10, 10, 200, 10]], y: [[300, 50, 300, 400]], z: [] }, auto: { segments: 2 } };
+    await page.evaluate((d) => window.__loadSpec(d), draft);
+    const spec = await page.evaluate(() => window.__spec());
+    assert.deepEqual(spec.lines, draft.lines);
+    assert.deepEqual(spec.auto, { segments: 2 });
+    const box = await page.locator('#cv').boundingBox();
+    const click = (x, y) => page.mouse.click(box.x + x, box.y + y);
+    const lines = () => page.evaluate(() => window.__spec().lines);
+    await page.keyboard.press('d');
+    await click(320, 225); // far from every line
+    assert.equal((await lines()).y.length, 1);
+    await click(300, 225);
+    assert.equal((await lines()).y.length, 0);
+    await page.keyboard.press('u');
+    assert.equal((await lines()).y.length, 1);
+    await page.keyboard.press('3');
+    await click(100, 10);
+    let l = await lines();
+    assert.equal(l.x.length, 0);
+    assert.equal(l.z.length, 1);
+    await page.keyboard.press('u');
+    l = await lines();
+    assert.equal(l.x.length, 1);
+    assert.equal(l.z.length, 0);
+    await page.keyboard.press('x');
+    await page.mouse.move(box.x + 100, box.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 300, box.y + 120, { steps: 4 });
+    await page.mouse.up();
+    assert.equal((await lines()).x.length, 2);
+    await page.evaluate(() => window.__loadSpec({ image: [1000, 800], lines: { x: [[1, 1, 50, 50]] } }));
+    assert.match(await page.locator('#bar').innerText(), /size/);
+    assert.equal((await lines()).x.length, 1);
+    await page.evaluate(() => window.__loadSpec({}));
+    assert.deepEqual(await lines(), { x: [], y: [], z: [] });
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
