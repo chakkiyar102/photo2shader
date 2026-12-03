@@ -11,7 +11,7 @@ export function launch() {
   });
 }
 
-// camera: { ro:[x,y,z], ta:[x,y,z], fovY?:deg, focal?:1/tan(fovY/2), hour? }
+// camera: { ro:[x,y,z], ta:[x,y,z], up?:[x,y,z], fovY?:deg, focal?:1/tan(fovY/2), hour? }
 // in shader space (Y-up metres).
 export function focalOf(camera) {
   if (camera.focal) return camera.focal;
@@ -46,7 +46,7 @@ export async function loadPhoto(page, photo, mime, width) {
 // Renders shaded (mode 0) and id (mode 1) passes at w x h. Returns
 // { image, ids } with ids a Uint8Array of material ids per pixel (0 = miss).
 export async function renderScene(page, glsl, camera, w, h) {
-  const r = await page.evaluate(({ fs, w, h, ro, ta, focal, hour }) => {
+  const r = await page.evaluate(({ fs, w, h, ro, ta, up, focal, hour }) => {
     const cv = document.createElement('canvas');
     cv.width = w; cv.height = h;
     const gl = cv.getContext('webgl', { antialias: false, preserveDrawingBuffer: true, premultipliedAlpha: false });
@@ -72,6 +72,7 @@ export async function renderScene(page, glsl, camera, w, h) {
     gl.uniform2f(U('uR'), w, h);
     gl.uniform3fv(U('uRo'), ro);
     gl.uniform3fv(U('uTa'), ta);
+    gl.uniform3fv(U('uUp'), up);
     gl.uniform1f(U('uFocal'), focal);
     gl.uniform1f(U('uHour'), hour);
     const pass = (mode) => {
@@ -87,7 +88,7 @@ export async function renderScene(page, glsl, camera, w, h) {
       return btoa(s);
     };
     return { shaded: pass(0), ids: pass(1) };
-  }, { fs: fragmentSource(glsl), w, h, ro: camera.ro, ta: camera.ta, focal: focalOf(camera), hour: camera.hour ?? 10 });
+  }, { fs: fragmentSource(glsl), w, h, ro: camera.ro, ta: camera.ta, up: camera.up ?? [0, 1, 0], focal: focalOf(camera), hour: camera.hour ?? 10 });
   const idRgba = b64ToBytes(r.ids);
   const ids = new Uint8Array(w * h);
   for (let p = 0; p < w * h; p++) ids[p] = idRgba[p * 4];

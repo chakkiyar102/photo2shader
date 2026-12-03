@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>photo2shader · annotate</title>
+<style>
+html,body{margin:0;height:100%;background:#151515;color:#ddd;font:13px/1.45 system-ui,sans-serif}
+#bar{position:fixed;inset:0 0 auto 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#000c;z-index:2}
+#bar b{color:#fff}#mode{min-width:16em}
+kbd{background:#333;border-radius:3px;padding:0 4px}
+#wrap{position:absolute;top:52px;left:0;right:0;bottom:0;overflow:auto}
+canvas{display:block;cursor:crosshair}
+</style>
+</head>
+<body>
+<div id="bar">
+  <input id="file" type="file" accept="image/*">
+  <span id="mode"></span>
+  <span><kbd>x</kbd><kbd>y</kbd><kbd>z</kbd> drag lines along that axis (y = vertical) ·
+  <kbd>f</kbd> floor corner · <kbd>v</kbd> known vertical (foot, top) · <kbd>c</kbd> ceiling (floor point, then ceiling above it) ·
+  <kbd>o</kbd> origin · <kbd>u</kbd> undo · <kbd>s</kbd> save</span>
+</div>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<script>
+// Everything is stored in the photo's own pixel coordinates (origin top-left).
+const S = { image: null, lines: { x: [], y: [], z: [] }, floorCorners: [], scale: {}, ceiling: null, origin: null };
+const COL = { x: '#ff5a4f', y: '#58d36a', z: '#4f9dff', f: '#ffd84f', v: '#e07cff', c: '#4fe0e0', o: '#ffffff' };
+const NAMES = { x: 'x lines', y: 'vertical (y) lines', z: 'z lines', f: 'floor corners', v: 'known vertical', c: 'ceiling point', o: 'origin' };
+let mode = 'x', img = null, k = 1, drag = null, pending = [], history = [];
+const cv = document.getElementById('cv'), g = cv.getContext('2d');
+const setMode = (m) => { mode = m; pending = []; document.getElementById('mode').innerHTML = `Mode: <b style="color:${COL[m]}">${NAMES[m]}</b>`; draw(); };
+setMode('x');
+
+function load(src) {
+  img = new Image();
+  img.onload = () => {
+    S.image = [img.naturalWidth, img.naturalHeight];
+    k = Math.min(1, (innerWidth - 4) / img.naturalWidth);
+    cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+    draw();
+  };
+  img.src = src;
+}
+document.getElementById('file').onchange = (e) => { const f = e.target.files[0]; if (f) load(URL.createObjectURL(f)); };
+
+const P = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k]; };
+cv.addEventListener('pointerdown', (e) => {
+  if (!img) return;
+  const p = P(e);
+  if ('xyz'.includes(mode)) { drag = [p, p]; return; }
+  if (mode === 'f') { S.floorCorners.push(p); history.push(() => S.floorCorners.pop()); }
+  else if (mode === 'o') {
+    const w = prompt('World floor position of this point, as x,z in metres', '0,0');
+    if (!w) return;
+    const prev = S.origin; S.origin = { pixel: p, world: w.split(',').map(Number) }; history.push(() => (S.origin = prev));
+  } else if (mode === 'v' || mode === 'c') {
+    pending.push(p);
+    if (pending.length === 2) {
+      if (mode === 'v') {
+        const L = +prompt('Real length of this vertical, in metres (door 2.1)', '2.1');
+        if (L > 0) { const prev = S.scale; S.scale = { vertical: { foot: pending[0], top: pending[1], length: L } }; history.push(() => (S.scale = prev)); }
+      } else { const prev = S.ceiling; S.ceiling = { below: pending[0], pixel: pending[1] }; history.push(() => (S.ceiling = prev)); }
+      pending = [];
+    }
+  }
+  draw();
+});
+cv.addEventListener('pointermove', (e) => { if (drag) { drag[1] = P(e); draw(); } });
+cv.addEventListener('pointerup', () => {
+  if (!drag) return;
+  const [a, b] = drag; drag = null;
+  if (Math.hypot(a[0] - b[0], a[1] - b[1]) * k > 6) {
+    const m = mode; S.lines[m].push([...a, ...b].map((x) => +x.toFixed(1))); history.push(() => S.lines[m].pop());
+  }
+  draw();
+});
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  const key = e.key.toLowerCase();
+  if ('xyzfvco'.includes(key) && key.length === 1) setMode(key);
+  else if (key === 'u') { history.pop()?.(); draw(); }
+  else if (key === 's') save();
+});
+
+function spec() {
+  const out = { image: S.image, lines: S.lines };
+  if (S.floorCorners.length) out.floorCorners = S.floorCorners;
+  if (S.scale.vertical) out.scale = S.scale;
+  if (S.ceiling) out.ceiling = S.ceiling;
+  if (S.origin) out.origin = S.origin;
+  return out;
+}
+window.__spec = spec;
+window.__load = load;
+function save() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(spec(), null, 1)], { type: 'application/json' }));
+  a.download = 'annotations.json'; a.click();
+}
+
+function draw() {
+  if (!img) return;
+  g.drawImage(img, 0, 0, cv.width, cv.height);
+  g.lineWidth = 2;
+  const line = (a, b, c) => { g.strokeStyle = c; g.beginPath(); g.moveTo(a[0] * k, a[1] * k); g.lineTo(b[0] * k, b[1] * k); g.stroke(); };
+  const dot = (p, c) => { g.fillStyle = c; g.beginPath(); g.arc(p[0] * k, p[1] * k, 5, 0, 7); g.fill(); };
+  for (const ax of 'xyz') for (const s of S.lines[ax]) line(s.slice(0, 2), s.slice(2), COL[ax]);
+  S.floorCorners.forEach((p) => dot(p, COL.f));
+  if (S.scale.vertical) { line(S.scale.vertical.foot, S.scale.vertical.top, COL.v); dot(S.scale.vertical.foot, COL.v); }
+  if (S.ceiling) { line(S.ceiling.below, S.ceiling.pixel, COL.c); dot(S.ceiling.pixel, COL.c); }
+  if (S.origin) dot(S.origin.pixel, COL.o);
+  pending.forEach((p) => dot(p, COL[mode]));
+  if (drag) line(drag[0], drag[1], COL[mode]);
+}
+</script>
+</body>
+</html>
