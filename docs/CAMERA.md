@@ -3,6 +3,7 @@
 `camera/` recovers the camera, and optionally the room box, from one photo using straight lines. It uses closed-form geometry plus a small 4-parameter refinement, with no learned models.
 
 ```
+node camera/detect.mjs photo.jpg --out annotations.json   # draft lines, no hand annotation
 open camera/annotate.html            # load the photo, draw lines, press s to save annotations.json
 node camera/cli.mjs annotations.json --photo photo.jpg --camera camera.json --forma room.forma
 node scorer/cli.mjs scene.glsl photo.jpg camera.json --compare cmp.png
@@ -52,7 +53,22 @@ Edges of known boxes are projected through a known camera, with 0.5–1 px noise
 - **End to end:** the solved camera re-renders the block-out with scorer loss < 0.005 and edge F1 > 0.97, against a reference rendered from the true camera.
 - **Annotate page:** a smoke test checks it records dragged lines in photo pixels.
 
+## Detecting lines automatically
+
+```
+node camera/detect.mjs photo.jpg [--out annotations.json] [--max-width 1280]
+node camera/cli.mjs annotations.json
+```
+
+`detect.mjs` writes a draft `annotations.json` holding lines only: `image`, `lines.x|y|z`, and an `auto` object (`segments` kept, `dropped` unlabelled, `maxWidth`). Without `--out` it prints the JSON. The solve then uses its 1.4 m camera-height default; add scale, origin and floor corners by hand if you need metres or a room box. The photo is decoded in headless Chromium and shrunk to at most `--max-width` px; segments are scaled back to the photo's natural pixels. The maths is in `camera/lines.mjs` (`detectSegments`, `labelSegments`), plain JS on RGBA pixels.
+
+Method:
+1. **Segments:** grayscale, binomial blur (more passes when measured pixel noise is high), Sobel gradient. Pixels above a threshold are grown into regions by gradient angle (22.5° tolerance, halved and retried when a region isn't straight, as in LSD). Each region is fitted by PCA and kept only if it is a thin straight line at least 2.5% of the image diagonal long. Nearly collinear, overlapping or nearly touching pieces are merged.
+2. **Labelling** assumes a Manhattan room. Vanishing points come from seeded RANSAC: a pair of segments gives a VP, and segments within about 2° of the line to it vote, weighted by length. The vertical VP is the best among near-vertical segments (within 20°); with fewer than two of those (one visible corner) it is the direction orthogonal to the two horizontal VPs. Up to two horizontal VPs are chosen so the three are mutually orthogonal under one focal length (`F² = −(v₁·v₂)`, principal point at the centre). Segments that fit no VP are dropped.
+3. **Names:** vertical is `y`. With two finite horizontal VPs, `x` is the one right of the image centre and `z` the other; with one, it is `z`. x and z can therefore come out swapped relative to the room you had in mind. That only turns the solved room 90° about the vertical.
+
+Review the draft in `annotate.html` before trusting it: reflections, tiles and cluttered textures add false lines, and lens distortion bends lines near the borders.
+
 ## Not yet
 
-- Automatic line detection. Lines come from `annotate.html` for now. A small gradient-based segment detector, then grouping lines by direction, is the lightweight next step.
 - Lens distortion. Wide phone lenses bend straight lines near the image edges, so annotate lines away from the borders.
