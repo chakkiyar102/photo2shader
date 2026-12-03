@@ -8,7 +8,8 @@
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "render": "node test/render.mjs",
     "score": "node scorer/cli.mjs",
-    "camera": "node camera/cli.mjs"
+    "camera": "node camera/cli.mjs",
+    "detect": "node camera/detect.mjs"
   },
   "dependencies": {
     "playwright": "^1.65.2"
