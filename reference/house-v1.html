@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kununangalam Living Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, unhurried, an architect showing a client the room before it exists
+   IDEA: a sample board pinned beside a live window into the room
+   PICTURE: the raymarched living room itself, large, first thing on screen
+   COLOUR and TYPE: lime-plaster white, coconut-leaf green ink, laterite accent; Hanken Grotesk
+   LAYOUT: title, render, view chips, then light controls and material swatches in a calm grid */
+:root{color-scheme:light dark;--bg:light-dark(#f2efe8,#101712);--ink:light-dark(#1b2a20,#e8e5dc);--mute:light-dark(#5b665d,#9aa59c);--panel:light-dark(#fffdf8,#17211a);--line:light-dark(#dcd6ca,#2a372d);--acc:#b4532a;--accInk:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,44px) max(4vw,14px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4.4vw,46px);line-height:1.05;margin:0 0 8px;font-weight:700;text-wrap:balance;letter-spacing:-.01em}
+.lede{margin:0;color:var(--mute);max-width:62ch}
+.fig{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#1a1410;margin-top:18px;touch-action:none;cursor:grab}
+.fig:active{cursor:grabbing}
+@media(max-width:600px){.fig{aspect-ratio:4/3.4;border-radius:10px}}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:#fff;background:rgba(0,0,0,.38);padding:4px 10px;border-radius:99px;pointer-events:none;transition:opacity .6s}
+.err{position:absolute;inset:0;display:none;place-items:center;color:#eee;padding:24px;text-align:center}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px;scrollbar-width:none}
+.chips button,.seg button,.tg{flex:none;font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.chips button[aria-pressed=true],.seg button[aria-pressed=true],.tg[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h2{font-size:17px;margin:0 0 10px;font-weight:700}
+.clockrow{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.clock{font-size:clamp(34px,5vw,48px);font-weight:700;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mood{color:var(--mute);font-size:15px}
+input[type=range]{width:100%;margin:14px 0 4px;accent-color:var(--acc);height:28px}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.toggles{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.grp+.grp{margin-top:14px}
+.grp p{margin:0 0 6px;font-size:14px;color:var(--mute)}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{display:inline-flex;align-items:center;gap:8px;padding:0 14px 0 8px}
+.sw{width:26px;height:26px;border-radius:50%;border:1px solid rgba(0,0,0,.2);flex:none}
+.note{font-size:14px;color:var(--mute);margin:16px 0 0}
+@media(prefers-reduced-motion:reduce){.hint{transition:none}}
+</style>
+</head>
+<body>
+<main class="band">
+  <h1>Living room, Kununangalam</h1>
+  <p class="lede">A concept walk-through drawn entirely in shader code. Move the sun, bring in the monsoon, swap the floor and the feature wall.</p>
+
+  <div class="fig" id="fig">
+    <canvas id="cv"></canvas>
+    <div class="hint" id="hint">Drag to look around · double-tap to reset</div>
+    <div class="err" id="err">This device couldn't start WebGL, so the room can't be drawn here. Try opening the page in Chrome or Safari.</div>
+  </div>
+  <div class="chips" id="views" role="group" aria-label="Camera view"></div>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="lt">
+      <h2 id="lt">Light</h2>
+      <div class="clockrow"><div class="clock" id="clock">4:30 pm</div><div class="mood" id="mood"></div></div>
+      <input type="range" id="hour" min="6" max="19.5" step="0.05" value="16.5" aria-label="Time of day">
+      <div class="ticks"><span>6 am</span><span>Noon</span><span>7:30 pm</span></div>
+      <div class="chips" id="times" role="group" aria-label="Time presets"></div>
+      <div class="toggles">
+        <button class="tg" id="rain" aria-pressed="false">Monsoon</button>
+        <button class="tg" id="lamp" aria-pressed="false">Pendant light</button>
+        <button class="tg" id="drift" aria-pressed="true">Handheld drift</button>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="mt">
+      <h2 id="mt">Finishes</h2>
+      <div class="grp"><p>Floor</p><div class="seg" id="floor"></div></div>
+      <div class="grp"><p>Feature wall</p><div class="seg" id="wall"></div></div>
+      <div class="grp"><p>Sofa cushions</p><div class="seg" id="cush"></div></div>
+    </section>
+  </div>
+  <p class="note">Placeholder room: about 8 × 10 m with a pitched Mangalore-tile roof and teak-framed openings facing a west courtyard. The furniture is stand-in. Layout and orientation are not yet from your plans.</p>
+</main>
+
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2 uR;uniform float uT,uHour,uFloor,uWall,uCush,uRain,uLamp;uniform vec3 uRo,uTa;
+#define PI 3.14159265
+vec3 sunD,sunC,skyC;float sunI,dayF;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n2(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
+float sdBox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
+float sdRB(vec3 p,vec3 b,float r){return sdBox(p,b-r)-r;}
+float sdCyl(vec3 p,float r,float h){vec2 d=abs(vec2(length(p.xz),p.y))-vec2(r,h);return min(max(d.x,d.y),0.)+length(max(d,0.));}
+vec2 U(vec2 a,vec2 b){return a.x<b.x?a:b;}
+float ceilH(float x){return 4.1-.42*abs(x);}
+
+vec2 map(vec3 p){
+  vec2 r=vec2(p.y,1.);
+  float cd=(ceilH(p.x)-p.y)*.92;
+  r=U(r,vec2(cd,4.));
+  float qz=mod(p.z+.45,.9)-.45;
+  float raf=min(max(cd-.15,abs(qz)-.045),sdBox(p-vec3(0.,4.,0.),vec3(.11,.16,6.)));
+  r=U(r,vec2(raf,5.));
+  r=U(r,vec2(4.-p.x,2.));
+  r=U(r,vec2(5.5-p.z,2.));
+  r=U(r,vec2(p.z+5.,3.));
+  float lw=sdBox(p-vec3(-4.12,2.,0.),vec3(.12,2.5,6.));
+  lw=max(lw,-sdBox(p-vec3(-4.12,1.35,-1.),vec3(.3,1.35,3.2)));
+  r=U(r,vec2(lw,2.));
+  float mz=mod(p.z+1.8,1.6)-.8;
+  float fr=max(sdBox(vec3(p.x+4.05,p.y-1.35,mz),vec3(.05,1.35,.045)),abs(p.z+1.)-3.25);
+  fr=min(fr,sdBox(p-vec3(-4.05,2.17,-1.),vec3(.05,.035,3.2)));
+  r=U(r,vec2(fr,11.));
+  if(sdBox(p-vec3(1.5,.9,-1.),vec3(1.5,1.1,1.4))<.2){
+    vec3 s=p-vec3(2.35,0.,-1.);
+    float w=sdRB(s-vec3(0.,.2,0.),vec3(.5,.2,1.2),.03);
+    w=min(w,sdRB(s-vec3(.43,.62,0.),vec3(.07,.34,1.2),.03));
+    w=min(w,sdRB(vec3(s.x,s.y-.47,abs(s.z)-1.13),vec3(.5,.07,.07),.02));
+    vec3 t=p-vec3(.7,0.,-1.);
+    w=min(w,sdRB(t-vec3(0.,.38,0.),vec3(.55,.035,.75),.01));
+    w=min(w,sdBox(t-vec3(0.,.17,0.),vec3(.38,.17,.52)));
+    r=U(r,vec2(w,5.));
+    float c=sdRB(s-vec3(-.04,.48,0.),vec3(.43,.08,1.05),.07);
+    c=min(c,sdRB(s-vec3(.29,.74,0.),vec3(.07,.21,1.03),.07));
+    r=U(r,vec2(c,6.));
+    vec3 b=t-vec3(0.,.64,0.);
+    r=U(r,vec2(max(abs(length(b)-.22)-.012,b.y),7.));
+  }
+  vec3 lp=p-vec3(.7,1.8,-1.);
+  float lm=max(abs(length(lp)-.25)-.012,-lp.y);
+  lm=min(lm,max(length(lp.xz)-.008,2.-p.y));
+  r=U(r,vec2(lm,10.));
+  if(sdBox(p-vec3(-3.1,1.,-4.2),vec3(.9,1.3,.9))<.2){
+    r=U(r,vec2(sdCyl(p-vec3(-3.1,.28,-4.2),.3,.28),8.));
+    vec3 q=p-vec3(-3.1,1.25,-4.2);
+    float lf=(length(q*vec3(1.,1.35,1.))-.66)*.6+.05*sin(9.*q.x+2.)*sin(8.*q.y)*sin(9.*q.z);
+    r=U(r,vec2(lf,9.));
+  }
+  return r;
+}
+vec3 nor(vec3 p){vec2 e=vec2(.0015,-.0015);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
+float ao(vec3 p,vec3 n){float o=0.,s=1.;for(int i=0;i<4;i++){float h=.03+.12*float(i);o+=(h-map(p+n*h).x)*s;s*=.7;}return clamp(1.-1.8*o,0.,1.);}
+float shadow(vec3 p,vec3 l){
+  float s=1.,t=.03;
+  for(int i=0;i<28;i++){
+    vec3 q=p+l*t;
+    if(q.x<-4.4){if(l.y>0.){float te=(2.72-q.y)/l.y;if(q.x+l.x*te>-5.9)return 0.;}return clamp(s,0.,1.);}
+    float h=map(q).x;s=min(s,10.*h/t);if(s<.01)return 0.;
+    t+=clamp(h,.03,.5);if(t>12.)break;
+  }
+  return clamp(s,0.,1.);
+}
+float cookie(vec3 p,vec3 l){
+  float t=(-7.5-p.x)/l.x;vec3 h=p+l*t;
+  vec2 uv=h.yz*.9+vec2(.05*sin(uT*1.3+h.y),.15*sin(uT*.6));
+  float gaps=smoothstep(.42,.62,fbm(uv*1.1));
+  return mix(1.,gaps*.95+.05,smoothstep(1.5,3.5,h.y)*.92);
+}
+vec3 sky(vec3 rd){
+  float el=asin(clamp(sunD.y,-1.,1.));
+  vec3 zen=mix(vec3(.05,.07,.16),vec3(.35,.55,.95),dayF);
+  vec3 hor=mix(vec3(.9,.45,.25),vec3(.8,.85,.9),smoothstep(.05,.6,el))*mix(.15,1.,dayF);
+  vec3 c=mix(hor,zen,smoothstep(0.,.55,rd.y))*1.5;
+  return mix(c,vec3(.62,.66,.68)*mix(.12,1.,dayF),uRain*.9);
+}
+vec3 garden(vec3 ro,vec3 rd){
+  vec3 col;float tw=(-11.-ro.x)/rd.x;float tg=rd.y<0.?(-.35-ro.y)/rd.y:1e5;
+  vec3 lit=skyC*dayF*.8+sunC*sunI*.35+vec3(.01,.015,.03);
+  if(tg<tw){
+    vec3 h=ro+rd*tg;
+    col=mix(vec3(.08,.17,.05),vec3(.22,.34,.1),fbm(h.xz*2.));
+    if(abs(h.x+6.2)<.45&&fract(h.z*.55)<.55)col=vec3(.5,.24,.12)*(.8+.3*fbm(h.xz*6.));
+    col*=skyC*dayF*.8+sunC*sunI*.6*cookie(h,sunD)+vec3(.01,.015,.03);
+    col=mix(col,col*.6+vec3(.02),uRain*.5);
+  }else{
+    vec3 h=ro+rd*tw;float y=h.y,z=h.z;
+    col=sky(rd);
+    for(int k=0;k<5;k++){
+      float fk=float(k);
+      float zk=-11.+fk*4.6+(h21(vec2(fk,2.))-.5)*2.;
+      float top=4.6+h21(vec2(fk,5.))*1.8;
+      float lean=(h21(vec2(fk,8.))-.5)*2.2;
+      if(y<top){float tz=zk+lean*pow(max(y,0.)/top,2.);if(abs(z-tz)<.13-.03*y/top)col=vec3(.2,.17,.13)*lit;}
+      vec2 d=vec2(z,y)-vec2(zk+lean+.08*sin(uT*.8+fk),top);
+      d.y+=.1*dot(d,d);
+      float r=length(d),a=atan(d.y,d.x);
+      float m=abs(fract(a/(2.*PI)*11.+fk*.3)-.5);
+      if(r<2.2&&m<.32*(1.-r/2.2))col=vec3(.09,.17,.06)*(.7+.3*step(.5,fract(r*9.)))*lit*1.3;
+    }
+    float bl=.4+1.7*fbm(vec2(z*.18+3.,1.));
+    if(y<bl+.5*(fbm(vec2(z,y)*1.8)-.5))col=mix(vec3(.06,.14,.04),vec3(.2,.32,.08),fbm(vec2(z,y)*2.5))*lit;
+    if(uRain>0.){
+      vec2 sp=vec2(z*7.,y*1.4+uT*9.);float cl=floor(sp.x);
+      float st=step(.86,h21(vec2(cl,3.)))*smoothstep(.8,1.,fract(sp.y+h21(vec2(cl,7.))*10.));
+      col=mix(col,vec3(.75,.8,.85)*mix(.2,1.,dayF),st*.35*uRain);
+    }
+  }
+  return col;
+}
+vec3 floorAlb(vec3 p,out float g){
+  vec3 c;
+  if(uFloor<.5){c=vec3(.34,.055,.04)*(.85+.3*fbm(p.xz*1.5));g=.75;}
+  else if(uFloor<1.5){
+    c=vec3(.66,.64,.6);vec2 gg=p.xz*22.;vec2 gi=floor(gg);vec2 gf=fract(gg)-.5;float hh=h21(gi);
+    if(hh>.45&&length(gf+(vec2(h21(gi+7.),h21(gi+9.))-.5)*.4)<.15+.25*h21(gi+3.))c=hh>.8?vec3(.25,.24,.22):hh>.65?vec3(.86,.84,.79):vec3(.55,.32,.2);
+    g=.5;
+  }else if(uFloor<2.5){
+    float pz=p.z/.16,pi=floor(pz),px=(p.x+h21(vec2(pi,1.))*3.)/1.8;
+    c=vec3(.32,.17,.08)*(.75+.45*h21(vec2(pi,floor(px))))*(.85+.3*fbm(vec2(p.x*1.5,p.z*45.)));
+    if(fract(pz)<.04||fract(px)<.006)c*=.5;g=.3;
+  }else{
+    vec2 f=fract(p.xz/.3)-.5;float d1=abs(f.x)+abs(f.y);
+    c=vec3(.72,.66,.55);
+    if(d1<.42)c=vec3(.45,.08,.05);
+    if(d1<.3)c=vec3(.72,.52,.14);
+    if(length(f)<.11||length(abs(f)-.5)<.16)c=vec3(.08,.07,.06);
+    if(max(abs(f.x),abs(f.y))>.485)c*=.6;g=.7;
+  }
+  if(abs(p.x-.85)<1.3&&abs(p.z+1.)<1.1){
+    c=vec3(.6,.47,.28)*(.85+.15*step(.5,fract((p.x+p.z)*25.)));
+    if(abs(p.x-.85)>1.18||abs(p.z+1.)>.98)c*=.55;g=0.;
+  }
+  g=mix(g,max(g,.85),uRain*.7);
+  return c;
+}
+vec3 wallAlb(vec3 p){
+  if(uWall<.5){
+    float row=floor(p.y/.22);vec2 q=vec2(p.x+mod(row,2.)*.225,p.y);
+    vec2 bf=fract(vec2(q.x/.45,q.y/.22));vec2 bi=vec2(floor(q.x/.45),row);
+    vec3 c=vec3(.56,.25,.12)*(.7+.5*h21(bi))*(.75+.4*fbm(p.xy*5.));
+    c*=1.-.55*smoothstep(.58,.72,fbm(p.xy*13.+bi*3.));
+    return mix(c,vec3(.6,.55,.48),clamp(step(bf.x,.025)+step(bf.y,.05),0.,1.)*.8);
+  }else if(uWall<1.5){return vec3(.86,.83,.76)*(.93+.07*fbm(p.xy*4.));}
+  float row=floor(p.y/.075);vec2 q=vec2(p.x+mod(row,2.)*.11,p.y);
+  vec2 bf=fract(vec2(q.x/.22,q.y/.075));vec2 bi=vec2(floor(q.x/.22),row);
+  vec3 c=vec3(.5,.17,.1)*(.75+.45*h21(bi));
+  return mix(c,vec3(.55,.52,.48),clamp(step(bf.x,.04)+step(bf.y,.12),0.,1.));
+}
+vec3 alb(float id,vec3 p,out float g){
+  g=0.;
+  if(id<1.5)return floorAlb(p,g);
+  if(id<2.5)return vec3(.84,.82,.77)*(.95+.05*fbm(p.yz*3.+p.x));
+  if(id<3.5)return wallAlb(p);
+  if(id<4.5){
+    float rv=abs(p.x)/.34,rr=floor(rv),zz=(p.z+mod(rr,2.)*.12)/.24;
+    vec3 c=vec3(.6,.28,.15)*(.8+.3*h21(vec2(rr,floor(zz))));
+    c*=1.-smoothstep(.06,0.,fract(rv))*.5-smoothstep(.05,0.,abs(fract(zz)-.5))*.25;
+    if(fract(rv)>.9)c=vec3(.2,.1,.05);
+    return c;
+  }
+  if(id<5.5){g=.25;return vec3(.33,.17,.08)*(.8+.35*fbm(vec2(p.x+p.z,p.y*25.)*vec2(2.,1.)));}
+  if(id<6.5){
+    if(uCush<.5){vec3 c=vec3(.86,.82,.72);float s=abs(p.z+1.);if((s>.88&&s<.96)||(p.y>.53&&p.y<.56))c=vec3(.78,.57,.2);return c;}
+    if(uCush<1.5)return vec3(.08,.12,.28)*(.85+.3*step(.55,fbm(p.yz*vec2(30.,4.))));
+    return vec3(.75,.52,.12)*(.9+.1*fbm(p.yz*20.));
+  }
+  if(id<7.5){g=1.;return vec3(.85,.62,.28);}
+  if(id<8.5)return vec3(.55,.25,.14)*(.85+.2*fbm(p.xy*8.));
+  if(id<9.5)return vec3(.1,.26,.07)*(.7+.5*fbm(p.xz*6.+p.y*3.));
+  if(id<10.5)return vec3(.62,.46,.26)*(.8+.3*step(.5,fract(atan(p.z+1.,p.x-.7)*6.)));
+  return vec3(.22,.11,.05);
+}
+void main(){
+  vec2 uv=(2.*gl_FragCoord.xy-uR)/uR.y;
+  float k=(uHour-6.)/12.5;
+  float el=sin(clamp(k,-.1,1.1)*PI)*1.05-.03;
+  sunD=normalize(vec3(-cos(el)*.8,sin(el),cos(el)*mix(-1.,1.,clamp(k,0.,1.))*.75));
+  sunI=smoothstep(-.02,.12,el)*(1.-.94*uRain);
+  sunC=mix(vec3(1.,.45,.2),vec3(1.,.93,.82),smoothstep(.05,.6,el))*3.4;
+  dayF=smoothstep(-.2,.2,el);
+  skyC=mix(mix(vec3(.45,.32,.32),vec3(.5,.62,.85),smoothstep(.05,.5,el)),vec3(.5,.55,.56),uRain*.8);
+  vec3 ro=uRo,fw=normalize(uTa-ro),rt=normalize(cross(fw,vec3(0,1,0))),up=cross(rt,fw);
+  vec3 rd=normalize(fw*1.3+uv.x*rt+uv.y*up);
+  float t=.01,id=-1.;bool esc=false;
+  for(int i=0;i<96;i++){
+    vec3 p=ro+rd*t;
+    if(p.x<-4.33){esc=true;break;}
+    vec2 h=map(p);
+    if(h.x<.0008*t){id=h.y;break;}
+    t+=h.x;if(t>30.)break;
+  }
+  vec3 col;
+  if(esc){col=garden(ro+rd*t,rd)*.9;}
+  else{
+    vec3 p=ro+rd*t,n=nor(p);float g;vec3 a=alb(id,p,g);
+    float o=ao(p,n);
+    float dif=max(dot(n,sunD),0.),sh=0.;
+    if(dif>0.&&sunI>0.)sh=shadow(p+n*.01,sunD)*cookie(p,sunD);
+    float wl=exp(-max(p.x+4.,0.)*.28);
+    float face=.35+.65*clamp(-n.x*.8+n.y*.2+.2,0.,1.);
+    vec3 amb=skyC*dayF*(.1+.5*wl*face)*o+sunC*sunI*.035*o+vec3(.012,.012,.018)*o;
+    col=a*(sunC*sunI*dif*sh+amb);
+    vec3 L=vec3(.7,1.7,-1.)-p;float ld=length(L);
+    col+=a*vec3(1.,.62,.32)*uLamp*1.7*max(dot(n,L/ld),0.)/(1.+ld*ld*.9)*(.5+.5*o);
+    if(id>9.5&&id<10.5)col+=vec3(1.,.66,.34)*uLamp*(n.y<0.?1.6:.25);
+    if(g>0.){
+      vec3 hv=normalize(sunD-rd);col+=sunC*sunI*sh*pow(max(dot(n,hv),0.),60.)*g*.6;
+      vec3 rf=reflect(rd,n);float fres=.04+.96*pow(1.-max(dot(-rd,n),0.),5.);
+      vec3 refl=amb*.6;
+      if(rf.x<0.){float tt=(-4.12-p.x)/rf.x;vec3 hp=p+rf*tt;
+        if(abs(hp.z+1.)<3.2&&hp.y<2.7&&hp.y>0.){refl=garden(hp,rf);
+          if(abs(mod(hp.z+1.8,1.6)-.8)<.05||abs(hp.y-2.17)<.04)refl=vec3(.02);}}
+      col+=refl*fres*g*(id<1.5?.32:.8)*(id>6.5&&id<7.5?3.*a:vec3(1.));
+    }
+  }
+  col*=1.15;
+  col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);
+  col=pow(clamp(col,0.,1.),vec3(1./2.2));
+  vec2 q=gl_FragCoord.xy/uR;col*=.75+.25*pow(16.*q.x*q.y*(1.-q.x)*(1.-q.y),.2);
+  col+=(h21(gl_FragCoord.xy+fract(uT))-.5)*.02;
+  gl_FragColor=vec4(col,1.);
+}
+</script>
+<script>
+{
+const cv=document.getElementById('cv'),fig=document.getElementById('fig');
+const S={hour:16.5,floor:0,wall:0,cush:0,rain:false,lamp:false,drift:true,yaw:0,pitch:0};
+const views=[
+  {n:'Wide',ro:[2.9,1.5,4.2],ta:[-1.4,1.15,-2.4]},
+  {n:'Courtyard',ro:[2.0,1.3,1.2],ta:[-5,1.25,-1.6]},
+  {n:'Seating',ro:[-2.6,1.2,1.6],ta:[2.3,.7,-1.4]},
+  {n:'Roof and wall',ro:[1.6,1.3,2.8],ta:[-.4,2.6,-5]}];
+const times=[['Morning',8],['Noon',12.5],['Afternoon',16.5],['Golden hour',17.7],['Dusk',18.8]];
+const mats={
+  floor:[['Red oxide','#5a1410'],['Terrazzo','#a9a49a'],['Teak planks','#5a3216'],['Athangudi tile','linear-gradient(135deg,#7a1810 50%,#b98a26 50%)']],
+  wall:[['Laterite','#8c4520'],['Lime plaster','#ddd6c6'],['Exposed brick','#7e2e1c']],
+  cush:[['Kasavu','linear-gradient(90deg,#ece4cf 70%,#c99634 70%)'],['Indigo','#1c2650'],['Mustard','#c08a22']]};
+let cam={ro:views[0].ro.slice(),ta:views[0].ta.slice()},from=null,to=null,tStart=0,view=0;
+let dirty=true,visible=true,dragging=false;
+
+const vEl=document.getElementById('views');
+vEl.innerHTML=views.map((v,i)=>`<button aria-pressed="${i===0}" data-i="${i}">${v.n}</button>`).join('');
+vEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=+b.dataset.i;
+  [...vEl.children].forEach(c=>c.setAttribute('aria-pressed',c===b));
+  from={ro:cam.ro.slice(),ta:cam.ta.slice()};to=views[view];tStart=performance.now();S.yaw=S.pitch=0;dirty=true;});
+
+const tEl=document.getElementById('times');
+tEl.innerHTML=times.map(t=>`<button aria-pressed="false" data-h="${t[1]}">${t[0]}</button>`).join('');
+const hourIn=document.getElementById('hour');
+function setHour(h,fromSlider){S.hour=h;if(!fromSlider)hourIn.value=h;
+  [...tEl.children].forEach(c=>c.setAttribute('aria-pressed',Math.abs(+c.dataset.h-h)<.01));
+  if(h>=18.3&&!S.lampTouched)setLamp(true);if(h<18&&!S.lampTouched)setLamp(false);
+  updateText();dirty=true;}
+tEl.addEventListener('click',e=>{const b=e.target.closest('button');if(b)setHour(+b.dataset.h)});
+hourIn.addEventListener('input',()=>setHour(+hourIn.value,true));
+
+function seg(key){const el=document.getElementById(key);
+  el.innerHTML=mats[key].map((m,i)=>`<button aria-pressed="${i===S[key]}" data-i="${i}"><span class="sw" style="background:${m[1]}"></span>${m[0]}</button>`).join('');
+  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[key]=+b.dataset.i;
+    [...el.children].forEach(c=>c.setAttribute('aria-pressed',c===b));updateText();dirty=true;});}
+['floor','wall','cush'].forEach(seg);
+
+const rainB=document.getElementById('rain'),lampB=document.getElementById('lamp'),driftB=document.getElementById('drift');
+function setLamp(v){S.lamp=v;lampB.setAttribute('aria-pressed',v);dirty=true;}
+rainB.onclick=()=>{S.rain=!S.rain;rainB.setAttribute('aria-pressed',S.rain);updateText();dirty=true;};
+lampB.onclick=()=>{S.lampTouched=true;setLamp(!S.lamp);};
+driftB.onclick=()=>{S.drift=!S.drift;driftB.setAttribute('aria-pressed',S.drift);dirty=true;};
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){S.drift=false;driftB.setAttribute('aria-pressed','false');}
+
+function fmt(h){let hh=Math.floor(h),mm=Math.round((h-hh)*60/5)*5;if(mm===60){hh++;mm=0;}
+  const ap=hh>=12?'pm':'am';const h12=((hh+11)%12)+1;return `${h12}:${String(mm).padStart(2,'0')} ${ap}`;}
+function updateText(){
+  document.getElementById('clock').textContent=fmt(S.hour);
+  const k=(S.hour-6)/12.5,el=Math.sin(Math.min(Math.max(k,-.1),1.1)*Math.PI)*1.05-.03;
+  let m;
+  if(S.rain)m=el<0?'Monsoon night. Rain on the courtyard, the pendant carries the room.':'Monsoon. Soft grey light and a wet sheen on the floor.';
+  else if(el<0)m='After sunset. The pendant and the last of the sky.';
+  else if(el>.8)m='High sun. The eave keeps direct light off the floor.';
+  else if(S.hour<12)m='Morning. Cool light from the courtyard side.';
+  else m='Low western sun through the palms, dappled across the floor.';
+  document.getElementById('mood').textContent=m;}
+
+const gl=cv.getContext('webgl',{antialias:false,powerPreference:'high-performance'});
+if(!gl){document.getElementById('err').style.display='grid';}
+else{
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
+    if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o;};
+  const pr=gl.createProgram();
+  gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+  gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,document.getElementById('fs').textContent));
+  gl.linkProgram(pr);
+  if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){document.getElementById('err').style.display='grid';console.error(gl.getProgramInfoLog(pr));}
+  gl.useProgram(pr);
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  const u={};['uR','uT','uHour','uFloor','uWall','uCush','uRain','uLamp','uRo','uTa'].forEach(n=>u[n]=gl.getUniformLocation(pr,n));
+
+  let scale=.6,frames=0,acc=0,last=performance.now(),rainV=0,lampV=0;
+  function resize(){const r=fig.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,1.5)*scale;
+    const w=Math.max(160,Math.round(r.width*d)),h=Math.max(100,Math.round(r.height*d));
+    if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;dirty=true;}}
+  const ro=new ResizeObserver(resize);ro.observe(fig);
+  const io=new IntersectionObserver(es=>{visible=es[0].isIntersecting;});io.observe(fig);
+
+  let px=0,py=0,lastTap=0;
+  fig.addEventListener('pointerdown',e=>{dragging=true;px=e.clientX;py=e.clientY;fig.setPointerCapture(e.pointerId);
+    document.getElementById('hint').style.opacity=0;
+    const n=performance.now();if(n-lastTap<300){S.yaw=S.pitch=0;dirty=true;}lastTap=n;});
+  fig.addEventListener('pointermove',e=>{if(!dragging)return;
+    S.yaw=Math.max(-.7,Math.min(.7,S.yaw-(e.clientX-px)*.004));
+    S.pitch=Math.max(-.4,Math.min(.4,S.pitch-(e.clientY-py)*.003));px=e.clientX;py=e.clientY;dirty=true;});
+  ['pointerup','pointercancel'].forEach(t=>fig.addEventListener(t,()=>dragging=false));
+
+  const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+  function frame(now){
+    requestAnimationFrame(frame);
+    const animating=S.drift||S.rain||to||dragging||Math.abs(rainV-(S.rain?1:0))>.01||Math.abs(lampV-(S.lamp?1:0))>.01;
+    if(!visible||document.hidden||!(animating||dirty))return;
+    dirty=false;
+    if(to){let t=Math.min(1,(now-tStart)/1400);t=t*t*(3-2*t);
+      cam.ro=lerp(from.ro,to.ro,t);cam.ta=lerp(from.ta,to.ta,t);if(t>=1)to=null;}
+    rainV+=((S.rain?1:0)-rainV)*.08;lampV+=((S.lamp?1:0)-lampV)*.1;
+    const T=now/1000;let r=cam.ro.slice(),ta=cam.ta.slice();
+    if(S.drift){r[0]+=.05*Math.sin(T*.31)+.02*Math.sin(T*.73);r[1]+=.025*Math.sin(T*.47+1);r[2]+=.05*Math.sin(T*.23);
+      ta[0]+=.04*Math.sin(T*.19);ta[1]+=.02*Math.sin(T*.41);}
+    let d=[ta[0]-r[0],ta[1]-r[1],ta[2]-r[2]];const L=Math.hypot(...d),c=Math.cos(S.yaw),s=Math.sin(S.yaw);
+    d=[d[0]*c-d[2]*s,d[1]+S.pitch*L,d[0]*s+d[2]*c];
+    gl.viewport(0,0,cv.width,cv.height);
+    gl.uniform2f(u.uR,cv.width,cv.height);gl.uniform1f(u.uT,T%1000);gl.uniform1f(u.uHour,S.hour);
+    gl.uniform1f(u.uFloor,S.floor);gl.uniform1f(u.uWall,S.wall);gl.uniform1f(u.uCush,S.cush);
+    gl.uniform1f(u.uRain,rainV);gl.uniform1f(u.uLamp,lampV);
+    gl.uniform3fv(u.uRo,r);gl.uniform3f(u.uTa,r[0]+d[0],r[1]+d[1],r[2]+d[2]);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    const dt=now-last;last=now;
+    if(dt<200){acc+=dt;frames++;}
+    if(frames>=20){const avg=acc/frames;frames=acc=0;
+      if(avg>48&&scale>.35){scale*=.85;resize();}else if(avg<24&&scale<1){scale=Math.min(1,scale*1.1);resize();}}
+  }
+  resize();requestAnimationFrame(frame);
+}
+updateText();
+}
+</script>
+</body>
+</html>
