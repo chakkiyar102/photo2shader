@@ -2,7 +2,7 @@
 //
 //   npm test            unit tests + contract tests against Forma + GPU probe
 //
-// The contract tests run the real Forma CLI (npx forma-3d) on each script and
+// The contract tests run the real Forma CLI (npx forma-3d@0.4.2) on each script and
 // check the translator against it in two ways:
 //   1. bounds: every named part's bounding box matches Forma's report;
 //   2. surface: the generated GLSL map() is ~0 at every vertex of Forma's mesh,
@@ -49,7 +49,7 @@ function formaEval(src, name) {
   const script = join(TMP, `${name}.forma`);
   const glb = join(TMP, `${name}.glb`);
   writeFileSync(script, src);
-  const out = execFileSync('npx', ['-y', 'forma-3d', 'eval', '--strict', '--out', glb, script], {
+  const out = execFileSync('npx', ['-y', 'forma-3d@0.4.2', 'eval', '--strict', '--out', glb, script], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   });
   const parts = {};
