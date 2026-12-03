@@ -29,17 +29,24 @@ From a partial scan of the catalogue: there are few or no Kerala-specific materi
 
 ## Decisions so far
 
+- **Lightweight first.** No ML models, no GPU, no Python. The whole toolchain is Node + Playwright (headless Chromium on SwiftShader) + Forma via npx. Each stage starts with closed-form geometry or a small parameter search. A learned model gets added only if a measured failure on the evaluation set shows the simple method can't work. Per stage:
+  1. Camera: Manhattan-world vanishing points from line segments (or 2–3 user clicks per direction). Focal length is closed form from two orthogonal VPs, `f = sqrt(-(v1-c)·(v2-c))`. Metric scale comes from one known length: ceiling height, a door (2.1 m) or the camera height.
+  2. Objects: Claude vision proposes primitives, then a numeric refine aligns their projected edges with the photo's edge map. No segmentation model.
+  4. Light and materials: per-material albedo is the region's median photo colour divided by the rendered shading. The sun direction comes from one shadow edge. Pattern parameters are a grid search over a few values.
+  6. Score: computed in the same headless WebGL page. It is per-channel mean absolute error at full resolution and 8× downsampled, an error grid per block, and Sobel edge alignment. No LPIPS, no torch.
+
 - **Output format:** pure GLSL with no textures, in the spirit of the original. Poly Haven assets are for fitting and evaluation only, never loaded by the final shader.
 - **Forma's role:** the scene format and validator only. It does not do reconstruction or rendering of the final output.
 - **Licensing:** Forma is GPL-3.0. Call it as a separate process (CLI or MCP) rather than linking it into anything you might distribute.
 
 ## Open questions
 
-- Which camera and room-layout estimator to use for stage 1 (a learned layout model, or classic vanishing-point solving)?
-- How to fit procedural material patterns: a differentiable SDF renderer, or a search over a small parameter set?
+- Stage 1 and stage 4 approaches are settled for now by "Lightweight first" above. Revisit them only on measured failures.
 - What to do with the view through windows: a 2D backdrop (as in the reference), or fitted splats (as in the original gist)?
 - First real test photo: a room in the Kununangalam house once it's finished.
 
-## Suggested first milestone
+## Milestones
 
-Stage 5 alone: a Forma-Pipe → GLSL translator that turns `experiments/forma/room-blockout.forma` into a shader that renders the same block-out. It's small and testable, and it fixes the contract between stages 3 and 5.
+1. **Done: stage 5 alone.** A Forma-Pipe → GLSL translator (`translator/`) turns `experiments/forma/room-blockout.forma` into `room-blockout.glsl` and a preview page that renders the same block-out. The stage 3 → 5 contract and its tests are in `docs/TRANSLATOR.md`.
+2. **Next: stage 6 scorer.** A headless page that renders the shader from a given camera and reports error against a photo (see "Lightweight first"). Test it on synthetic renders where the answer is known. It comes first because every other stage is tuned against it.
+3. Stage 1 vanishing-point camera solve, then `rot` and position lists in the translator, plus walls, openings and a sloped ceiling.

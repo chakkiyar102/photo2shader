@@ -1,0 +1,14 @@
+{
+  "name": "photo2shader",
+  "private": true,
+  "type": "module",
+  "description": "Turn a photo of a room into a self-contained GLSL shader.",
+  "scripts": {
+    "translate": "node translator/cli.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "render": "node test/render.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}
