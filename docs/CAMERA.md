@@ -40,7 +40,7 @@ All values are in the photo's pixels, with the origin at the top left.
    - Heights come from a least-squares meeting of the top pixel's ray with a vertical line raised from the foot.
 6. **Room box:** floor corners bound the visible walls. Walls the photo can't show (behind the camera) are pushed out to contain the camera, and `room.observed` says which sides were actually seen. `--forma` writes the shell as Forma-Pipe, which passes `forma eval --strict` and translates to GLSL.
 
-The output uses world axes = room axes, Y-up metres: the shader's space. Line directions have no sign, so the solution is defined only up to a 180° turn about the vertical. The solver picks the one where the camera looks toward +z.
+The output uses world axes = room axes, Y-up metres: the shader's space. Line directions have no sign, so the solution is defined only up to a 180° turn about the vertical. The solver picks the one where the camera looks toward +z. Automatic labelling (`detect.mjs`) can also name x and z the other way round, which is a 90° turn about the vertical; one photo cannot tell the two apart.
 
 `residualPx` is the RMS distance of segment endpoints from their predicted lines. Above about 1–2 px, it usually means a line has the wrong axis label or a lens is distorting the image.
 
