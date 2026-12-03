@@ -1,13 +1,7 @@
 // Headless WebGL1 helpers (Playwright + Chromium on SwiftShader, so results
 // don't depend on a GPU).
-import { chromium } from 'playwright';
 import { pathToFileURL } from 'node:url';
-
-export async function launch() {
-  return chromium.launch({
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-  });
-}
+export { launch } from '../scorer/render.mjs';
 
 // Evaluates the generated map() at each point (shader space) on the GPU and
 // returns [{d, id}]. Points go in through a float texture; each result is
