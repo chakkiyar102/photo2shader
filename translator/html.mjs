@@ -9,11 +9,11 @@
 
 // The shading fragment shared by the preview page and the scorer, so both
 // render the scene identically. Uniforms: uR (px), uHour, uRo/uTa (camera
-// position/target), uFocal (focal length in units of half the image height,
+// position/target), uUp (camera up, for roll; (0,1,0) when level), uFocal (focal length in units of half the image height,
 // i.e. 1/tan(fovY/2)), uMode (0 shaded, 1 material ids).
 export function fragmentSource(glsl) {
   return `precision highp float;
-uniform vec2 uR;uniform float uHour,uFocal,uMode;uniform vec3 uRo,uTa;
+uniform vec2 uR;uniform float uHour,uFocal,uMode;uniform vec3 uRo,uTa,uUp;
 #define PI 3.14159265
 vec3 sunD,sunC,skyC;float sunI;
 ${glsl}
@@ -34,7 +34,7 @@ void main(){
   sunI=smoothstep(-.02,.12,el);
   sunC=mix(vec3(1.,.45,.2),vec3(1.,.93,.82),smoothstep(.05,.6,el))*3.;
   skyC=mix(vec3(.45,.32,.32),vec3(.5,.62,.85),smoothstep(.05,.5,el));
-  vec3 ro=uRo,fw=normalize(uTa-ro),rt=normalize(cross(fw,vec3(0,1,0))),up=cross(rt,fw);
+  vec3 ro=uRo,fw=normalize(uTa-ro),rt=normalize(cross(fw,uUp)),up=cross(rt,fw);
   vec3 rd=normalize(fw*uFocal+uv.x*rt+uv.y*up);
   float t=.01,id=-1.;
   for(int i=0;i<128;i++){
@@ -115,8 +115,8 @@ gl.useProgram(pr);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
 gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-const u={};['uR','uHour','uRo','uTa','uFocal','uMode'].forEach(n=>u[n]=gl.getUniformLocation(pr,n));
-gl.uniform1f(u.uFocal,q.has('focal')?+q.get('focal'):1.6);gl.uniform1f(u.uMode,+(q.get('mode')||0));
+const u={};['uR','uHour','uRo','uTa','uUp','uFocal','uMode'].forEach(n=>u[n]=gl.getUniformLocation(pr,n));
+gl.uniform3f(u.uUp,0,1,0);gl.uniform1f(u.uFocal,q.has('focal')?+q.get('focal'):1.6);gl.uniform1f(u.uMode,+(q.get('mode')||0));
 let dirty=true;window.__frame=0;
 function draw(){
   const d=Math.min(devicePixelRatio||1,2),w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);

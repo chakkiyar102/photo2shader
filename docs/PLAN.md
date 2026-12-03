@@ -49,4 +49,5 @@ From a partial scan of the catalogue: there are few or no Kerala-specific materi
 
 1. **Done: stage 5 alone.** A Forma-Pipe → GLSL translator (`translator/`) turns `experiments/forma/room-blockout.forma` into `room-blockout.glsl` and a preview page that renders the same block-out. The stage 3 → 5 contract and its tests are in `docs/TRANSLATOR.md`.
 2. **Done: stage 6 scorer** (`scorer/`, `docs/SCORER.md`). It gives a loss for optimisers, MAE at full size and 8× down, edge F1, an error grid, and a per-material albedo gain. It is checked on synthetic references.
-3. **Next:** stage 1 vanishing-point camera solve, then `rot` and position lists in the translator, plus walls, openings and a sloped ceiling.
+3. **Done: stage 1 camera solve** (`camera/`, `docs/CAMERA.md`). Vanishing points with a joint refinement, EXIF fallback, metric scale, room box, Forma room shell, and an annotation page. Checked on synthetic projections and end to end through the scorer.
+4. **Next:** automatic line detection for stage 1, then `rot` and position lists in the translator, plus walls, openings and a sloped ceiling.

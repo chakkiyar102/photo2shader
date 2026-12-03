@@ -1,0 +1,58 @@
+# Camera and room box (stage 1)
+
+`camera/` recovers the camera, and optionally the room box, from one photo using straight lines. It uses closed-form geometry plus a small 4-parameter refinement, with no learned models.
+
+```
+open camera/annotate.html            # load the photo, draw lines, press s to save annotations.json
+node camera/cli.mjs annotations.json --photo photo.jpg --camera camera.json --forma room.forma
+node scorer/cli.mjs scene.glsl photo.jpg camera.json --compare cmp.png
+```
+
+## Input: `annotations.json`
+
+All values are in the photo's pixels, with the origin at the top left.
+
+| Key | Meaning |
+|---|---|
+| `image` | `[width, height]` |
+| `lines.x`, `lines.y`, `lines.z` | segments `[u1,v1,u2,v2]` along each room axis. `y` is vertical; `x` and `z` are the two horizontal wall directions. At least two axes, with at least two segments each. Long lines (wall–floor, wall–ceiling, room corners, window frames) constrain the solve far better than short furniture edges. |
+| `scale.vertical` | `{foot, top, length}`: a vertical of known height standing on the floor (a door is 2.1 m; floor to ceiling also works). Or use `scale.cameraHeight` in metres. If neither is given, it defaults to 1.4 m. |
+| `origin` | `{pixel, world:[x,z]}`: a floor point with known world position. By default the floor point below the camera is the origin. |
+| `floorCorners` | pixels where walls meet the floor. These give the room box. |
+| `ceiling` | `{below, pixel}`: a floor pixel and the ceiling point directly above it. This gives the room height. |
+| `focal35mm`, `focal` | override focal length. `--photo` reads the 35 mm-equivalent focal length from the photo's EXIF data. |
+
+## Method
+
+1. **Vanishing points:** one per axis. It is the least-squares point closest to all of that axis's lines, weighted by segment length.
+2. **Focal length:** from each pair of finite, orthogonal vanishing points, `F² = −(v₁·v₂)`, with the principal point at the image centre.
+   - Fallback if no pair is usable (a one-point-perspective shot, where only the depth lines converge): EXIF 35 mm focal length.
+   - Last resort: a 26 mm phone lens.
+3. **Rotation:** from the three axis directions, made orthonormal. Roll is kept: the shader takes it through `uUp`.
+4. **Refinement:** Nelder–Mead over rotation, plus focal when it came from vanishing points. It minimises every segment's endpoint distance to its predicted line.
+   - Why: the closed form handles each vanishing point separately, so one far, noisy vanishing point (usually the vertical) skews it.
+   - Effect: this moved the furniture-only test from 3.3° of focal error to about 1.5°.
+5. **Scale:** from the known vertical, or the camera height.
+   - Floor points come from intersecting pixel rays with the floor plane `y = 0`.
+   - Heights come from a least-squares meeting of the top pixel's ray with a vertical line raised from the foot.
+6. **Room box:** floor corners bound the visible walls. Walls the photo can't show (behind the camera) are pushed out to contain the camera, and `room.observed` says which sides were actually seen. `--forma` writes the shell as Forma-Pipe, which passes `forma eval --strict` and translates to GLSL.
+
+The output uses world axes = room axes, Y-up metres: the shader's space. Line directions have no sign, so the solution is defined only up to a 180° turn about the vertical. The solver picks the one where the camera looks toward +z.
+
+`residualPx` is the RMS distance of segment endpoints from their predicted lines. Above about 1–2 px, it usually means a line has the wrong axis label or a lens is distorting the image.
+
+## Checked by `npm test`
+
+Edges of known boxes are projected through a known camera, with 0.5–1 px noise:
+- **Room with walls:** fovY within 0.5°, view direction and up within 0.3°, a 5° roll recovered within 0.2°.
+- **Furniture edges only:** within 2°. That's the noise limit for short edges: the solution's residual is at or below the true camera's.
+- **One-point perspective:** the EXIF fallback is used and the rotation is still right.
+- **Scale and position:** a floor-to-ceiling corner plus an origin anchor place the camera within 5 cm.
+- **Room box:** walls within 3 cm and height within 3 cm. Its Forma shell passes `--strict`.
+- **End to end:** the solved camera re-renders the block-out with scorer loss < 0.005 and edge F1 > 0.97, against a reference rendered from the true camera.
+- **Annotate page:** a smoke test checks it records dragged lines in photo pixels.
+
+## Not yet
+
+- Automatic line detection. Lines come from `annotate.html` for now. A small gradient-based segment detector, then grouping lines by direction, is the lightweight next step.
+- Lens distortion. Wide phone lenses bend straight lines near the image edges, so annotate lines away from the borders.
