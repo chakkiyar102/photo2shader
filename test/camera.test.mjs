@@ -156,7 +156,7 @@ test('room box from floor corners and a ceiling point', () => {
   // The room shell passes Forma's strict check and translates to GLSL.
   const p = join(TMP, 'room.forma');
   writeFileSync(p, roomForma(r.room));
-  execFileSync('npx', ['-y', 'forma-3d', 'eval', '--strict', '--out', join(TMP, 'room.glb'), p], { stdio: 'pipe' });
+  execFileSync('npx', ['-y', 'forma-3d@0.4.2', 'eval', '--strict', '--out', join(TMP, 'room.glb'), p], { stdio: 'pipe' });
   assert.match(emitScene(compile(roomForma(r.room))).glsl, /vec2 map/);
 });
 
