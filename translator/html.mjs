@@ -4,8 +4,60 @@
 // time-of-day uniform driving the sun.
 //
 // URL parameters (handy for headless renders): ?view=iso|front|top|side,
-// ?hour=6..19, ?yaw=<rad>, ?pitch=<rad>, ?dist=<m>.
+// ?hour=6..19, ?yaw=<rad>, ?pitch=<rad>, ?dist=<m>, ?focal=<1/tan(fovY/2)>, ?mode=0|1.
 // window.__frame counts drawn frames; window.__glError holds compile errors.
+
+// The shading fragment shared by the preview page and the scorer, so both
+// render the scene identically. Uniforms: uR (px), uHour, uRo/uTa (camera
+// position/target), uFocal (focal length in units of half the image height,
+// i.e. 1/tan(fovY/2)), uMode (0 shaded, 1 material ids).
+export function fragmentSource(glsl) {
+  return `precision highp float;
+uniform vec2 uR;uniform float uHour,uFocal,uMode;uniform vec3 uRo,uTa;
+#define PI 3.14159265
+vec3 sunD,sunC,skyC;float sunI;
+${glsl}
+vec3 nor(vec3 p){vec2 e=vec2(.0005,0.);return normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x,map(p+e.yxy).x-map(p-e.yxy).x,map(p+e.yyx).x-map(p-e.yyx).x));}
+float shadow(vec3 ro,vec3 rd){float r=1.,t=.02;for(int i=0;i<48;i++){float h=map(ro+rd*t).x;r=min(r,10.*h/t);t+=clamp(h,.02,.4);if(r<.001||t>20.)break;}return clamp(r,0.,1.);}
+float ao(vec3 p,vec3 n){float o=0.,s=1.;for(int i=1;i<=5;i++){float h=.03*float(i);o+=(h-map(p+n*h).x)*s;s*=.7;}return clamp(1.-2.5*o,0.,1.);}
+vec3 sky(vec3 rd){
+  vec3 c=mix(skyC*1.1,skyC*.45,clamp(rd.y,0.,1.));
+  c=mix(c,vec3(.12,.11,.1),smoothstep(0.,-.06,rd.y));
+  return c+sunC*sunI*pow(max(dot(rd,sunD),0.),400.)*4.;
+}
+vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+void main(){
+  vec2 uv=(2.*gl_FragCoord.xy-uR)/uR.y;
+  float k=(uHour-6.)/12.5;
+  float el=sin(clamp(k,-.1,1.1)*PI)*1.05-.03;
+  sunD=normalize(vec3(-cos(el)*.8,sin(el),cos(el)*mix(-1.,1.,clamp(k,0.,1.))*.75));
+  sunI=smoothstep(-.02,.12,el);
+  sunC=mix(vec3(1.,.45,.2),vec3(1.,.93,.82),smoothstep(.05,.6,el))*3.;
+  skyC=mix(vec3(.45,.32,.32),vec3(.5,.62,.85),smoothstep(.05,.5,el));
+  vec3 ro=uRo,fw=normalize(uTa-ro),rt=normalize(cross(fw,vec3(0,1,0))),up=cross(rt,fw);
+  vec3 rd=normalize(fw*uFocal+uv.x*rt+uv.y*up);
+  float t=.01,id=-1.;
+  for(int i=0;i<128;i++){
+    vec2 h=map(ro+rd*t);
+    if(h.x<.0005*t){id=h.y;break;}
+    t+=h.x;if(t>60.)break;
+  }
+  // Mode 1: material id map (id/255 in red, 0 = nothing hit), for the scorer.
+  if(uMode>.5){gl_FragColor=vec4(max(id,0.)/255.,0.,0.,1.);return;}
+  vec3 col;
+  if(id<0.)col=sky(rd);
+  else{
+    vec3 p=ro+rd*t,n=nor(p),a=matAlbedo(id);
+    float o=ao(p,n),dif=max(dot(n,sunD),0.),sh=dif>0.?shadow(p+n*.01,sunD):0.;
+    vec3 amb=skyC*(.25+.2*n.y)*o+vec3(.03)*o;
+    col=a*(sunC*sunI*dif*sh+amb);
+    float g=1.-matRough(id);
+    col+=sunC*sunI*sh*pow(max(dot(n,normalize(sunD-rd)),0.),8.+80.*g)*g*.3;
+  }
+  col=aces(col*.55);
+  gl_FragColor=vec4(pow(col,vec3(1./2.2)),1.);
+}`;
+}
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
@@ -38,49 +90,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 <ul>${legend}</ul></div>
 <pre id="err"></pre>
 <script id="fs" type="x-shader/x-fragment">
-precision highp float;
-uniform vec2 uR;uniform float uHour;uniform vec3 uRo,uTa;
-#define PI 3.14159265
-vec3 sunD,sunC,skyC;float sunI;
-${glsl}
-vec3 nor(vec3 p){vec2 e=vec2(.0005,0.);return normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x,map(p+e.yxy).x-map(p-e.yxy).x,map(p+e.yyx).x-map(p-e.yyx).x));}
-float shadow(vec3 ro,vec3 rd){float r=1.,t=.02;for(int i=0;i<48;i++){float h=map(ro+rd*t).x;r=min(r,10.*h/t);t+=clamp(h,.02,.4);if(r<.001||t>20.)break;}return clamp(r,0.,1.);}
-float ao(vec3 p,vec3 n){float o=0.,s=1.;for(int i=1;i<=5;i++){float h=.03*float(i);o+=(h-map(p+n*h).x)*s;s*=.7;}return clamp(1.-2.5*o,0.,1.);}
-vec3 sky(vec3 rd){
-  vec3 c=mix(skyC*1.1,skyC*.45,clamp(rd.y,0.,1.));
-  c=mix(c,vec3(.12,.11,.1),smoothstep(0.,-.06,rd.y));
-  return c+sunC*sunI*pow(max(dot(rd,sunD),0.),400.)*4.;
-}
-vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-void main(){
-  vec2 uv=(2.*gl_FragCoord.xy-uR)/uR.y;
-  float k=(uHour-6.)/12.5;
-  float el=sin(clamp(k,-.1,1.1)*PI)*1.05-.03;
-  sunD=normalize(vec3(-cos(el)*.8,sin(el),cos(el)*mix(-1.,1.,clamp(k,0.,1.))*.75));
-  sunI=smoothstep(-.02,.12,el);
-  sunC=mix(vec3(1.,.45,.2),vec3(1.,.93,.82),smoothstep(.05,.6,el))*3.;
-  skyC=mix(vec3(.45,.32,.32),vec3(.5,.62,.85),smoothstep(.05,.5,el));
-  vec3 ro=uRo,fw=normalize(uTa-ro),rt=normalize(cross(fw,vec3(0,1,0))),up=cross(rt,fw);
-  vec3 rd=normalize(fw*1.6+uv.x*rt+uv.y*up);
-  float t=.01,id=-1.;
-  for(int i=0;i<128;i++){
-    vec2 h=map(ro+rd*t);
-    if(h.x<.0005*t){id=h.y;break;}
-    t+=h.x;if(t>60.)break;
-  }
-  vec3 col;
-  if(id<0.)col=sky(rd);
-  else{
-    vec3 p=ro+rd*t,n=nor(p),a=matAlbedo(id);
-    float o=ao(p,n),dif=max(dot(n,sunD),0.),sh=dif>0.?shadow(p+n*.01,sunD):0.;
-    vec3 amb=skyC*(.25+.2*n.y)*o+vec3(.03)*o;
-    col=a*(sunC*sunI*dif*sh+amb);
-    float g=1.-matRough(id);
-    col+=sunC*sunI*sh*pow(max(dot(n,normalize(sunD-rd)),0.),8.+80.*g)*g*.3;
-  }
-  col=aces(col*.55);
-  gl_FragColor=vec4(pow(col,vec3(1./2.2)),1.);
-}
+${fragmentSource(glsl)}
 </script>
 <script>
 (()=>{
@@ -105,7 +115,8 @@ gl.useProgram(pr);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
 gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-const u={};['uR','uHour','uRo','uTa'].forEach(n=>u[n]=gl.getUniformLocation(pr,n));
+const u={};['uR','uHour','uRo','uTa','uFocal','uMode'].forEach(n=>u[n]=gl.getUniformLocation(pr,n));
+gl.uniform1f(u.uFocal,q.has('focal')?+q.get('focal'):1.6);gl.uniform1f(u.uMode,+(q.get('mode')||0));
 let dirty=true;window.__frame=0;
 function draw(){
   const d=Math.min(devicePixelRatio||1,2),w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);
