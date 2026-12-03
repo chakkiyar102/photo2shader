@@ -6,27 +6,29 @@
 <title>photo2shader · annotate</title>
 <style>
 html,body{margin:0;height:100%;background:#151515;color:#ddd;font:13px/1.45 system-ui,sans-serif}
-#bar{position:fixed;inset:0 0 auto 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#000c;z-index:2}
+#bar{position:sticky;top:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#000c;z-index:2}
 #bar b{color:#fff}#mode{min-width:16em}
 kbd{background:#333;border-radius:3px;padding:0 4px}
-#wrap{position:absolute;top:52px;left:0;right:0;bottom:0;overflow:auto}
+#wrap{overflow:auto}
 canvas{display:block;cursor:crosshair}
 </style>
 </head>
 <body>
 <div id="bar">
   <input id="file" type="file" accept="image/*">
+  <label>Load annotations <input id="ann" type="file" accept=".json,application/json"></label>
+  <span id="warn" style="color:#ffb84f"></span>
   <span id="mode"></span>
   <span><kbd>x</kbd><kbd>y</kbd><kbd>z</kbd> drag lines along that axis (y = vertical) ·
   <kbd>f</kbd> floor corner · <kbd>v</kbd> known vertical (foot, top) · <kbd>c</kbd> ceiling (floor point, then ceiling above it) ·
-  <kbd>o</kbd> origin · <kbd>u</kbd> undo · <kbd>s</kbd> save</span>
+  <kbd>o</kbd> origin · <kbd>d</kbd> delete line · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> relabel line to x/y/z · <kbd>u</kbd> undo · <kbd>s</kbd> save</span>
 </div>
 <div id="wrap"><canvas id="cv"></canvas></div>
 <script>
 // Everything is stored in the photo's own pixel coordinates (origin top-left).
-const S = { image: null, lines: { x: [], y: [], z: [] }, floorCorners: [], scale: {}, ceiling: null, origin: null };
-const COL = { x: '#ff5a4f', y: '#58d36a', z: '#4f9dff', f: '#ffd84f', v: '#e07cff', c: '#4fe0e0', o: '#ffffff' };
-const NAMES = { x: 'x lines', y: 'vertical (y) lines', z: 'z lines', f: 'floor corners', v: 'known vertical', c: 'ceiling point', o: 'origin' };
+const S = { extra: {}, image: null, lines: { x: [], y: [], z: [] }, floorCorners: [], scale: {}, ceiling: null, origin: null };
+const COL = { x: '#ff5a4f', y: '#58d36a', z: '#4f9dff', f: '#ffd84f', v: '#e07cff', c: '#4fe0e0', o: '#ffffff', d: '#ff3030', 1: '#ff5a4f', 2: '#58d36a', 3: '#4f9dff' };
+const NAMES = { x: 'x lines', y: 'vertical (y) lines', z: 'z lines', f: 'floor corners', v: 'known vertical', c: 'ceiling point', o: 'origin', d: 'click a line to delete', 1: 'click a line to make it x', 2: 'click a line to make it y', 3: 'click a line to make it z' };
 let mode = 'x', img = null, k = 1, drag = null, pending = [], history = [];
 const cv = document.getElementById('cv'), g = cv.getContext('2d');
 const setMode = (m) => { mode = m; pending = []; document.getElementById('mode').innerHTML = `Mode: <b style="color:${COL[m]}">${NAMES[m]}</b>`; draw(); };
@@ -36,18 +38,45 @@ function load(src) {
   img = new Image();
   img.onload = () => {
     S.image = [img.naturalWidth, img.naturalHeight];
+    checkSize();
     k = Math.min(1, (innerWidth - 4) / img.naturalWidth);
     cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
     draw();
   };
   img.src = src;
 }
+function checkSize() {
+  const w = document.getElementById('warn'), j = S.extra.__image;
+  w.textContent = img && j && (j[0] !== S.image[0] || j[1] !== S.image[1]) ? `Warning: annotations image size ${j.join('x')} differs from photo size ${S.image.join('x')}` : '';
+}
+function loadSpec(o) {
+  const { image, lines, floorCorners, scale, ceiling, origin, ...rest } = o || {};
+  S.lines = { x: [], y: [], z: [], ...lines };
+  S.floorCorners = floorCorners || []; S.scale = scale || {}; S.ceiling = ceiling || null; S.origin = origin || null;
+  S.extra = rest; S.extra.__image = image; if (!img) S.image = image || null;
+  history = []; pending = []; checkSize(); draw();
+}
+document.getElementById('ann').onchange = async (e) => { const f = e.target.files[0]; if (f) loadSpec(JSON.parse(await f.text())); };
 document.getElementById('file').onchange = (e) => { const f = e.target.files[0]; if (f) load(URL.createObjectURL(f)); };
 
 const P = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k]; };
 cv.addEventListener('pointerdown', (e) => {
   if (!img) return;
   const p = P(e);
+  if (mode === 'd' || '123'.includes(mode)) {
+    let best = null, bd = 8;
+    for (const ax of 'xyz') S.lines[ax].forEach((s, i) => {
+      const [x1, y1, x2, y2] = s, dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, ((p[0] - x1) * dx + (p[1] - y1) * dy) / L)) : 0;
+      const d = Math.hypot(p[0] - (x1 + t * dx), p[1] - (y1 + t * dy)) * k;
+      if (d <= bd) { bd = d; best = [ax, i]; }
+    });
+    if (!best) return;
+    const [ax, i] = best, [ln] = S.lines[ax].splice(i, 1);
+    if (mode === 'd') history.push(() => S.lines[ax].splice(i, 0, ln));
+    else { const to = 'xyz'[mode - 1]; S.lines[to].push(ln); history.push(() => { S.lines[to].pop(); S.lines[ax].splice(i, 0, ln); }); }
+    draw(); return;
+  }
   if ('xyz'.includes(mode)) { drag = [p, p]; return; }
   if (mode === 'f') { S.floorCorners.push(p); history.push(() => S.floorCorners.pop()); }
   else if (mode === 'o') {
@@ -78,13 +107,14 @@ cv.addEventListener('pointerup', () => {
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   const key = e.key.toLowerCase();
-  if ('xyzfvco'.includes(key) && key.length === 1) setMode(key);
+  if ('xyzfvcod123'.includes(key) && key.length === 1) setMode(key);
   else if (key === 'u') { history.pop()?.(); draw(); }
   else if (key === 's') save();
 });
 
 function spec() {
-  const out = { image: S.image, lines: S.lines };
+  const { __image, ...extra } = S.extra;
+  const out = { ...extra, image: S.image, lines: S.lines };
   if (S.floorCorners.length) out.floorCorners = S.floorCorners;
   if (S.scale.vertical) out.scale = S.scale;
   if (S.ceiling) out.ceiling = S.ceiling;
@@ -93,6 +123,7 @@ function spec() {
 }
 window.__spec = spec;
 window.__load = load;
+window.__loadSpec = loadSpec;
 function save() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(spec(), null, 1)], { type: 'application/json' }));
