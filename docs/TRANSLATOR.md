@@ -59,3 +59,21 @@ float matRough(float id);
 2. **Surface.** The generated GLSL is run on the GPU (headless Chromium on SwiftShader) at every vertex of Forma's mesh, where `|d|` must be ≈0. It is also run at each face centroid pushed ±2 cm along the face normal, where the sign must match a ray-parity inside/outside test against Forma's own watertight mesh. The tolerance is 0.5 mm for box-only scenes and 6 mm when there are curves, because Forma tessellates them.
 
 As a sanity check, deliberately breaking the axis swap fails 4 of the 5 contract cases, and a 2 mm error in the chamfer fails the block-out case.
+
+## Step-in viewer
+
+Give the translator the solved camera and, optionally, the photo, and the preview page opens at the photo's viewpoint instead of orbiting the scene:
+
+```
+node translator/cli.mjs scene.forma --html out.html --camera camera.json --photo photo.jpg
+```
+
+`camera.json` is what `camera/cli.mjs --camera` writes (`ro`, `ta`, `up`, `fovY`, `hour`; `up` defaults to `[0,1,0]`, `hour` to 10). `--photo` (PNG or JPEG, embedded as a data URL so the page stays one file) needs `--camera`; an unreadable or non-image photo exits 1 and writes nothing.
+
+- **Look:** drag (mouse or one finger) turns the view about the camera; pitch is limited to ±85°, roll stays as solved.
+- **Move:** `W A S D` / arrows walk, `Q`/`E` (or `PageDown`/`PageUp`) go down/up, at 0.8 m/s; on-screen buttons do the same on a phone. The camera stays within 1.5 m of the solved position, and the offset is shown.
+- **Lens:** wheel or two-finger pinch zooms, fovY 20°..100°; the page shows fovY and the 35 mm-equivalent focal length.
+- **Reset:** `R` or the Reset button returns to the exact solved camera.
+- **Photo:** the canvas is letterboxed to the photo's aspect so render and photo line up pixel for pixel. The Photo slider fades the photo over the render; `P` toggles 0 / 0.5.
+
+The limits are the constants `LEASH`, `SPEED`, `FOV_MIN`, `FOV_MAX` at the top of the page script. `window.__cam` holds `{ro, ta, up, focal}` for headless tests. Without `--camera` the page is the orbit preview as before.
