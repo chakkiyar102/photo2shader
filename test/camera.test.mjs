@@ -282,3 +282,111 @@ test('annotate page loads a draft and supports delete, relabel and size warning'
     await page.close();
   }
 });
+
+test('annotate page works by touch: buttons, taps, zoom, pan, delete radius', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  try {
+    await page.goto(pathToFileURL(join(ROOT, 'camera/annotate.html')).href);
+    const btn = (n) => page.getByRole('button', { name: n, exact: true });
+    await btn('floor corner').tap(); // before any photo: mode changes, no error
+    const src = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; return c.toDataURL('image/png'); });
+    await page.evaluate((s) => new Promise((res) => { window.__load(s); setTimeout(res, 300); }), src);
+    // every mode + action button visible, >= 44 px, no horizontal scroll
+    const names = ['x lines', 'vertical y lines', 'z lines', 'floor corner', 'known vertical', 'ceiling point', 'origin', 'delete line',
+      'relabel line to x', 'relabel line to y', 'relabel line to z', 'undo', 'save annotations', 'zoom in', 'zoom out', 'pan mode'];
+    for (const n of names) {
+      assert.ok(await btn(n).isVisible(), n);
+      const b = await btn(n).boundingBox();
+      assert.ok(b.width >= 44 && b.height >= 44, `${n} ${b.width}x${b.height}`);
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
+    // aria-pressed follows taps and keys
+    const pressed = () => page.evaluate(() => [...document.querySelectorAll('#tools [aria-pressed=true]')].map((b) => b.getAttribute('aria-label')));
+    assert.deepEqual(await pressed(), ['floor corner']);
+    await page.keyboard.press('z');
+    assert.deepEqual(await pressed(), ['z lines']);
+    // tap floor corners; photo coords = screen / k (k = 386/1600)
+    const k = 386 / 1600;
+    const spec = () => page.evaluate(() => window.__spec());
+    await btn('floor corner').tap();
+    let box = await page.locator('#cv').boundingBox();
+    await page.touchscreen.tap(box.x + 100, box.y + 80);
+    await page.touchscreen.tap(box.x + 200, box.y + 150);
+    let fc = (await spec()).floorCorners;
+    assert.equal(fc.length, 2);
+    assert.ok(Math.abs(fc[0][0] - 100 / k) < 1 / k && Math.abs(fc[1][1] - 150 / k) < 1 / k, JSON.stringify(fc));
+    await btn('undo').tap();
+    assert.equal((await spec()).floorCorners.length, 1);
+    // touch drag draws a line, page does not scroll
+    await btn('vertical y lines').tap();
+    const cdp = await ctx.newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await touch('touchStart', box.x + 50, box.y + 50);
+    for (let i = 1; i <= 5; i++) await touch('touchMove', box.x + 50 + i * 20, box.y + 50 + i * 20);
+    await touch('touchEnd');
+    const y = (await spec()).lines.y;
+    assert.equal(y.length, 1);
+    assert.ok(Math.abs(y[0][0] - 50 / k) < 2 / k && Math.abs(y[0][3] - 150 / k) < 2 / k, JSON.stringify(y));
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    // zoom: capped at 4x fit and floored at fit
+    const cw = () => page.evaluate(() => document.getElementById('cv').width);
+    for (let i = 0; i < 8; i++) await btn('zoom in').tap();
+    assert.equal(await cw(), 1544);
+    for (let i = 0; i < 10; i++) await btn('zoom out').tap();
+    assert.equal(await cw(), 386);
+    await btn('zoom in').tap(); await btn('zoom in').tap();
+    await btn('floor corner').tap();
+    box = await page.locator('#cv').boundingBox();
+    const kz = (await cw()) / 1600;
+    await page.touchscreen.tap(200, box.y + 60);
+    fc = (await spec()).floorCorners;
+    assert.equal(fc.length, 2);
+    assert.ok(Math.abs(fc[1][0] - (200 - box.x) / kz) < 1 && Math.abs(fc[1][1] - 60 / kz) < 1, JSON.stringify(fc));
+    // pan: scrolls #wrap, adds nothing
+    await btn('pan mode').tap();
+    const sl = () => page.evaluate(() => document.getElementById('wrap').scrollLeft);
+    const before = await sl();
+    await touch('touchStart', 300, box.y + 100);
+    for (let i = 1; i <= 5; i++) await touch('touchMove', 300 - i * 30, box.y + 100);
+    await touch('touchEnd');
+    assert.ok(await sl() > before);
+    assert.equal((await spec()).floorCorners.length, 2);
+    assert.equal((await spec()).lines.y.length, 1);
+    // delete: touch radius 20 px (15 px away still hits)
+    await page.evaluate(() => window.__loadSpec({ image: [1600, 1200], lines: { x: [[100, 100, 500, 100]] } }));
+    for (let i = 0; i < 10; i++) await btn('zoom out').tap();
+    box = await page.locator('#cv').boundingBox();
+    await btn('delete line').tap();
+    await page.touchscreen.tap(box.x + 300 * k, box.y + 100 * k + 15);
+    assert.equal((await spec()).lines.x.length, 0);
+    assert.deepEqual(errors, []);
+    const dl = page.waitForEvent('download');
+    await btn('save annotations').tap();
+    assert.equal((await dl).suggestedFilename(), 'annotations.json');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('annotate page: mouse delete radius is 8 px', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  try {
+    await page.goto(pathToFileURL(join(ROOT, 'camera/annotate.html')).href);
+    const src = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; return c.toDataURL('image/png'); });
+    await page.evaluate((s) => new Promise((res) => { window.__load(s); setTimeout(res, 300); }), src);
+    await page.evaluate(() => window.__loadSpec({ image: [640, 480], lines: { x: [[100, 100, 500, 100]] } }));
+    const box = await page.locator('#cv').boundingBox();
+    await page.getByRole('button', { name: 'delete line', exact: true }).click();
+    await page.mouse.click(box.x + 300, box.y + 115);
+    assert.equal(await page.evaluate(() => window.__spec().lines.x.length), 1);
+    await page.mouse.click(box.x + 300, box.y + 105);
+    assert.equal(await page.evaluate(() => window.__spec().lines.x.length), 0);
+  } finally {
+    await page.close();
+  }
+});
