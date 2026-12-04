@@ -47,7 +47,7 @@ function load(src) {
 }
 function checkSize() {
   const w = document.getElementById('warn'), j = S.extra.__image;
-  w.textContent = img && j && (j[0] !== S.image[0] || j[1] !== S.image[1]) ? `Warning: annotations image size ${j.join('x')} differs from photo size ${S.image.join('x')}` : '';
+  w.textContent = img && S.image && j && (j[0] !== S.image[0] || j[1] !== S.image[1]) ? `Warning: annotations image size ${j.join('x')} differs from photo size ${S.image.join('x')}` : '';
 }
 function loadSpec(o) {
   const { image, lines, floorCorners, scale, ceiling, origin, ...rest } = o || {};
