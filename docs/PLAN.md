@@ -39,6 +39,15 @@ From a partial scan of the catalogue: there are few or no Kerala-specific materi
 - **Forma's role:** the scene format and validator only. It does not do reconstruction or rendering of the final output.
 - **Licensing:** Forma is GPL-3.0. Call it as a separate process (CLI or MCP) rather than linking it into anything you might distribute.
 
+## Open areas and nature
+
+Plants, trees, sky, water and birds are not fitted as primitives. They are procedural shader layers, and their parameters are fitted to the photo: foliage colour and density, tree height and spacing, sky colour, sun direction, bird count. Stage 6 drives that by comparing colour and texture region by region, not edge alignment. `reference/house-v1.html` already does a small version of this: the leaf-shadow cookie and the garden backdrop.
+
+Stage 1 still needs built structure. Under the no-ML rule there is no depth estimation or segmentation, so a photo of pure nature has almost no straight lines to solve the camera from. The scope, in order:
+1. **Interiors with the garden visible through openings.** The room fixes the camera. The garden is a fitted procedural backdrop, done as part of stage 4.
+2. **Verandas, courtyards and sit-outs.** Pillars, roof lines and floors fix the camera. The plants and trees around them are procedural layers placed on the ground plane.
+3. **Pure landscape.** The camera comes from the horizon, the ground plane and EXIF. Everything else is procedural, so the result is a believable scene in the photo's style, not a faithful copy of the photo.
+
 ## Open questions
 
 - Stage 1 and stage 4 approaches are settled for now by "Lightweight first" above. Revisit them only on measured failures.
