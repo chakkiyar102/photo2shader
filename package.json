@@ -9,7 +9,8 @@
     "render": "node test/render.mjs",
     "score": "node scorer/cli.mjs",
     "camera": "node camera/cli.mjs",
-    "detect": "node camera/detect.mjs"
+    "detect": "node camera/detect.mjs",
+    "gui": "node gui/server.mjs"
   },
   "dependencies": {
     "playwright": "^1.65.2"

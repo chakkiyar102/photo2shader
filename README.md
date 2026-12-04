@@ -20,3 +20,20 @@ Inspired by shridharathi's Shadertoy room, "a sunlit tropical-modernist room, re
 ## Run the reference
 
 Open `reference/house-v1.html` in a browser. It needs WebGL and loads nothing except a Google Font.
+
+## GUI
+
+One browser page that runs the whole current pipeline on a photo: upload, auto-detected lines (fix them, add floor corners), solve camera and room shell, then the step-in viewer and the score against the photo. Only the room shell is built so far (objects and materials/light are not).
+
+```
+npm run gui              # photo2shader GUI on http://127.0.0.1:8813
+npm run gui -- --port 9000
+```
+
+It binds to `127.0.0.1` by default. To open it from a phone or another computer, publish it on your tailnet instead of binding a public address:
+
+```
+tailscale serve --bg 8813
+```
+
+Runs are kept in `out/gui/<id>/` (photo, draft, annotations, camera, room, viewer, compare image); `/?run=<id>` reopens one.

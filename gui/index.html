@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>photo2shader</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<h1>photo2shader</h1>
+<p class="note">Room shell only: objects (stage 2) and light/materials (stage 4) are not built yet, so the shader is bare walls, floor and ceiling.</p>
+<p id="err" role="alert" hidden></p>
+
+<section id="s1">
+  <h2>1. Photo</h2>
+  <label id="drop">Choose a photo or drop it here (JPEG or PNG, up to 25 MB)
+    <input id="file" type="file" accept="image/jpeg,image/png">
+  </label>
+  <p id="busy" hidden>Detecting lines...</p>
+</section>
+
+<section id="s2" hidden>
+  <h2>2. Lines</h2>
+  <p id="info"></p>
+  <p class="hint">Fix the detected lines, then add <b>floor corners</b> (press <kbd>f</kbd>, tap each visible corner where wall meets floor): they are needed to build the room. Optional: ceiling point <kbd>c</kbd>, known vertical <kbd>v</kbd> for scale.</p>
+  <iframe id="annot" title="Annotate lines"></iframe>
+</section>
+
+<section id="s3" hidden>
+  <h2>3. Solve</h2>
+  <button id="solve" type="button">Solve camera and room</button>
+  <span id="solving" hidden>Solving and scoring...</span>
+</section>
+
+<section id="s4" hidden>
+  <h2>4. Result</h2>
+  <dl id="facts"></dl>
+  <p id="needfloor" hidden>Add at least two <b>floor corners</b> in step 2 (press <kbd>f</kbd>), then solve again, to get the room, the step-in viewer and the score.</p>
+  <div id="room" hidden>
+    <img id="compare" alt="photo, render and error side by side">
+    <p class="note">Left to right: photo, render of the room shell, error.</p>
+    <p><a id="full" target="_blank" rel="noopener">Open viewer full screen</a></p>
+    <iframe id="viewer" title="Step-in viewer" allow="fullscreen"></iframe>
+  </div>
+</section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
