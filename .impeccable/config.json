@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "gui/index.html"
+        ],
+        "createdAt": "2026-12-04T04:19:20.924Z",
+        "reason": "Claude: #compare img is inside hidden #room and gets its src from gui/app.js:50 after a solve; not a placeholder"
+      }
+    ]
+  }
+}
