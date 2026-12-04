@@ -124,6 +124,12 @@ function spec() {
 window.__spec = spec;
 window.__load = load;
 window.__loadSpec = loadSpec;
+// ?photo=<url>&ann=<url> (same-origin) preload the photo and a draft.
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get('photo')) load(q.get('photo'));
+  if (q.get('ann')) fetch(q.get('ann')).then((r) => r.json()).then(loadSpec);
+}
 function save() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(spec(), null, 1)], { type: 'application/json' }));
