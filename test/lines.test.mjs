@@ -145,3 +145,33 @@ test('detect CLI: usage exits 2, a missing file exits 1', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr.toString(), /cannot read/);
 });
+
+// Rotates the camera's up vector by deg about its view direction.
+function rolled(cam, deg) {
+  const f = unit(cam.ta.map((x, i) => x - cam.ro[i]));
+  const r = unit([f[1] * 0 - f[2] * 1, f[2] * 0 - f[0] * 0, f[0] * 1 - f[1] * 0]); // f x worldUp
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]; // r x f
+  const a = deg * DEG;
+  return { ...cam, up: u.map((x, i) => Math.cos(a) * x + Math.sin(a) * r[i]) };
+}
+
+test('strongly rolled photo (30 degrees): labelling needs no near-vertical assumption', async () => {
+  const cam = rolled(CAM, 30);
+  const r = solve({ image: SIZE, lines: detect(await render(shellGlsl(), cam)).lines });
+  assert.ok(Math.abs(r.camera.fovY - cam.fovY) < 1.5, `fovY ${r.camera.fovY}`);
+  assert.ok(Math.abs(Math.abs(r.angles.roll) - 30) < 1, `roll ${r.angles.roll}`);
+});
+
+test('random clutter segments are dropped and the solve holds', () => {
+  let s = 7;
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const clutter = Array.from({ length: 40 }, () => {
+    const u = rnd() * SIZE[0], v = rnd() * SIZE[1], a = rnd() * Math.PI, L = 30 + rnd() * 80;
+    return [u, v, u + L * Math.cos(a), v + L * Math.sin(a)];
+  });
+  const lab = labelSegments([...detectSegments(shell), ...clutter], SIZE);
+  assert.ok(lab.dropped >= 30, `only ${lab.dropped} dropped`);
+  const r = solve({ image: SIZE, lines: lab.lines });
+  assert.ok(fovErr(r) < 1.5, `fovY ${r.camera.fovY}`);
+  assert.ok(viewOff(r.camera) < 1, `view direction off by ${viewOff(r.camera)}`);
+});

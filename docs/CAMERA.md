@@ -64,14 +64,18 @@ node camera/detect.mjs photo.jpg [--out annotations.json] [--max-width 1280]
 node camera/cli.mjs annotations.json
 ```
 
-`detect.mjs` writes a draft `annotations.json` holding lines only: `image`, `lines.x|y|z`, and an `auto` object (`segments` kept, `dropped` unlabelled, `maxWidth`). Without `--out` it prints the JSON. The solve then uses its 1.4 m camera-height default; add scale, origin and floor corners by hand if you need metres or a room box. The photo is decoded in headless Chromium and shrunk to at most `--max-width` px; segments are scaled back to the photo's natural pixels. The maths is in `camera/lines.mjs` (`detectSegments`, `labelSegments`), plain JS on RGBA pixels.
+`detect.mjs` writes a draft `annotations.json` holding lines only: `image`, `lines.x|y|z`, and an `auto` object (`segments` kept, `dropped` unlabelled, `maxWidth`). Without `--out` it prints the JSON. The solve then uses its 1.4 m camera-height default; add scale, origin and floor corners by hand if you need metres or a room box. The photo is decoded in headless Chromium and shrunk to at most `--max-width` px; segments are scaled back to the photo's natural pixels. The maths is plain JS on RGBA pixels: `camera/lines.mjs` (`detectSegments`) and `camera/manhattan.mjs` (`labelSegments`, re-exported from `lines.mjs`).
 
 In a straight-on (one-point) photo, `detect.mjs` names across-frame horizontals `x`, depth lines (floor-wall edges, converging trusses) `z`, verticals `y`. Only the depth VP is finite, so the focal comes from EXIF or the 26 mm fallback (pass `focal35mm`); the depth VP still fixes yaw and pitch.
 
 Method:
 1. **Segments:** grayscale, binomial blur (more passes when measured pixel noise is high), Sobel gradient. Pixels above a threshold are grown into regions by gradient angle (22.5° tolerance, halved and retried when a region isn't straight, as in LSD). Each region is fitted by PCA and kept only if it is a thin straight line at least 2.5% of the image diagonal long. Nearly collinear, overlapping or nearly touching pieces are merged.
-2. **Labelling** assumes a Manhattan room. Vanishing points come from seeded RANSAC: a pair of segments gives a VP, and segments within about 2° of the line to it vote, weighted by length. The vertical VP is the best among near-vertical segments (within 20°); with fewer than two of those (one visible corner) it is the direction orthogonal to the two horizontal VPs. Up to two horizontal VPs are chosen so the three are mutually orthogonal under one focal length (`F² = −(v₁·v₂)`, principal point at the centre). Segments that fit no VP are dropped.
-3. **Names:** vertical is `y`. With two finite horizontal VPs, `x` is the one right of the image centre and `z` the other; with one, it is `z`. x and z can therefore come out swapped relative to the room you had in mind. That only turns the solved room 90° about the vertical.
+2. **Labelling** (`camera/manhattan.mjs`) assumes a Manhattan room and searches whole frames of three orthogonal directions with seeded RANSAC.
+   - Each try takes one vanishing point from two segments (sampled by length) and a second from two more that don't point at the first.
+   - Focal length comes from their orthogonality (`F² = −(v₁·v₂)`, principal point at the centre); when that is undefined, as in one-point views, it uses EXIF or a 26 mm prior.
+   - The third direction is the cross product of the first two. The frame whose three vanishing points explain the most segment length wins. A segment counts when it points at a VP within 1.5° (more for short segments); segments that fit none are dropped.
+   - No direction has to look vertical in the image, so strongly rolled photos work. Random clutter can't pull the vertical VP off, because each frame must be orthogonal as a whole: with 40 random segments added, ≥ 30 are dropped and the solve stays within 1.5°.
+3. **Names:** `y` is the direction most vertical in the camera frame, `z` the horizontal one most aligned with the view (depth), and `x` the other. x and z can still come out swapped relative to the room you had in mind; that only turns the solved room 90° about the vertical.
 
 Review the draft in `annotate.html` before trusting it: reflections, tiles and cluttered textures add false lines, and lens distortion bends lines near the borders.
 
