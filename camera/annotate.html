@@ -116,7 +116,7 @@ function spec() {
   const { __image, ...extra } = S.extra;
   const out = { ...extra, image: S.image, lines: S.lines };
   if (S.floorCorners.length) out.floorCorners = S.floorCorners;
-  if (S.scale.vertical) out.scale = S.scale;
+  if (Object.keys(S.scale).length) out.scale = S.scale;
   if (S.ceiling) out.ceiling = S.ceiling;
   if (S.origin) out.origin = S.origin;
   return out;
