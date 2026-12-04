@@ -10,7 +10,7 @@ Read `docs/PLAN.md` first: it has the pipeline design and the current milestone.
 
 ## Tools
 
-- Forma: `npx -y forma-3d eval --strict --out x.glb --render x.png script.forma`, or the MCP server `npx -y -p forma-3d forma-3d-mcp`. Run `forma spec` for the language reference. It uses Z-up metres. Always use strict mode.
+- Forma: `npx -y forma-3d@0.4.4 eval --strict --out x.glb --render x.png script.forma` (pinned: the language changes between releases; 0.4 made `_name` statements local), or the MCP server `npx -y -p forma-3d forma-3d-mcp`. Run `forma spec` for the language reference. It uses Z-up metres. Always use strict mode.
 - Poly Haven API: `https://api.polyhaven.com/assets` (`?t=hdris|textures|models`). Everything there is CC0.
 
 ## Conventions

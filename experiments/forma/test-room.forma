@@ -1,0 +1,10 @@
+# Synthetic room for testing line detection and the camera solve (Forma is Z-up).
+# 8 x 10.5 m floor, 2.8 m walls on three sides, open front and top so the sun
+# reaches in and each wall shades differently. Furniture as in room-blockout.
+floor = box(8, 10.5, 0.1, z0=-0.1) | mat("floor", color=(0.55, 0.5, 0.45))
+wall_r = box(0.2, 10.5, 2.8, at=(4.1, 0, 0), z0=0) | mat("wall_r", color=(0.80, 0.74, 0.62))
+wall_l = box(0.2, 10.5, 2.8, at=(-4.1, 0, 0), z0=0) | mat("wall_l", color=(0.66, 0.68, 0.70))
+wall_b = box(8.4, 0.2, 2.8, at=(0, -5.35, 0), z0=0) | mat("wall_b", color=(0.72, 0.55, 0.42))
+sofa = box(1.0, 2.4, 0.4, at=(2.35, -1, 0), z0=0) | bevel(vertical, 0.03) | mat("sofa", color=(0.35, 0.22, 0.14))
+table = box(1.1, 1.5, 0.07, at=(0.7, -1, 0), z0=0.35) | add(box(0.76, 1.04, 0.36, at=(0.7, -1, 0), z0=0)) | mat("table", color=(0.25, 0.15, 0.08))
+room = floor | add(wall_r) | add(wall_l) | add(wall_b) | add(sofa) | add(table)

@@ -3,7 +3,8 @@
 `camera/` recovers the camera, and optionally the room box, from one photo using straight lines. It uses closed-form geometry plus a small 4-parameter refinement, with no learned models.
 
 ```
-open camera/annotate.html            # load the photo, draw lines, press s to save annotations.json
+node camera/detect.mjs photo.jpg --out annotations.json --overlay lines.png   # automatic lines, labelled x/y/z
+open camera/annotate.html            # optional: load photo + annotations, fix labels (shift-click), add scale/floor corners, press s
 node camera/cli.mjs annotations.json --photo photo.jpg --camera camera.json --forma room.forma
 node scorer/cli.mjs scene.glsl photo.jpg camera.json --compare cmp.png
 ```
@@ -52,7 +53,26 @@ Edges of known boxes are projected through a known camera, with 0.5–1 px noise
 - **End to end:** the solved camera re-renders the block-out with scorer loss < 0.005 and edge F1 > 0.97, against a reference rendered from the true camera.
 - **Annotate page:** a smoke test checks it records dragged lines in photo pixels.
 
+## Automatic lines (`camera/detect.mjs`)
+
+1. **Segments** (`camera/lines.mjs`, in the style of LSD, pure JS). The photo is converted to grey and capped at 1024 px on its long side, then blurred slightly.
+   - Gradient comes from a Sobel filter. Starting from the strongest pixels, regions grow over neighbours whose edge direction agrees within 22.5°.
+   - Each region gets a principal-axis line fit, and is kept only if it's long (≥ 3% of the image diagonal) and dense enough to be thin.
+   - A region that grew around a corner into a neighbouring edge is released and regrown with half the tolerance (LSD's refinement). Without this, strong wall edges were lost.
+2. **Labelling** (`camera/manhattan.mjs`) is a random-sampling search (RANSAC) over sets of three perpendicular room directions.
+   - Each try takes one vanishing point from 2 segments and a second from 2 more. Focal length comes from their orthogonality, or from an EXIF or 26 mm prior when orthogonality can't settle it.
+   - The third, orthogonal direction completes the set. The set explaining the most segment length wins.
+   - Labels: y = the most vertical direction, z = the horizontal one most aligned with the view (depth), x = the other. Segments that fit no direction are dropped as outliers.
+3. `solve()` then refines as usual. Lines alone give rotation and focal length. Position still needs a scale and an origin, the same as with annotated lines.
+
+Checked by `npm test` (`test/lines.test.mjs`):
+- **Anti-aliased rotated rectangle:** all 4 edges found within 1 px.
+- **Rendered test room (`experiments/forma/test-room.forma`), general view:** fovY within 1°, view direction within 0.6°, roll within 0.3°. Measured: 0.5°, 0.38° and 0.09°.
+- **One-point view:** x lines horizontal and y lines vertical. Rotation within 0.3° when focal length is known.
+- **40 random clutter segments added:** at least 30 flagged as outliers, and the solve stays within 1.5° and 1°.
+- **End to end, with a scale and origin added:** the camera lands within 2% of the anchor distance (13 cm at 9.5 m). The re-render scores loss 0.020 and edge F1 0.96.
+
 ## Not yet
 
-- Automatic line detection. Lines come from `annotate.html` for now. A small gradient-based segment detector, then grouping lines by direction, is the lightweight next step.
+- Refining the camera against the scorer. A small search over pose and focal length that minimises the stage 6 loss, starting from the line solution, should close the remaining ~0.5°.
 - Lens distortion. Wide phone lenses bend straight lines near the image edges, so annotate lines away from the borders.

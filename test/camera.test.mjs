@@ -15,6 +15,8 @@ import { scoreFiles } from '../scorer/score.mjs';
 import { compile } from '../translator/forma.mjs';
 import { emitScene } from '../translator/glsl.mjs';
 
+// Forma is pinned: its language changes between releases (0.4 made `_name` local).
+const FORMA = 'forma-3d@0.4.4';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = mkdtempSync(join(tmpdir(), 'p2s-cam-'));
 const SIZE = [640, 480];
@@ -156,7 +158,7 @@ test('room box from floor corners and a ceiling point', () => {
   // The room shell passes Forma's strict check and translates to GLSL.
   const p = join(TMP, 'room.forma');
   writeFileSync(p, roomForma(r.room));
-  execFileSync('npx', ['-y', 'forma-3d', 'eval', '--strict', '--out', join(TMP, 'room.glb'), p], { stdio: 'pipe' });
+  execFileSync('npx', ['-y', FORMA, 'eval', '--strict', '--out', join(TMP, 'room.glb'), p], { stdio: 'pipe' });
   assert.match(emitScene(compile(roomForma(r.room))).glsl, /vec2 map/);
 });
 

@@ -21,6 +21,8 @@ import { emitScene } from '../translator/glsl.mjs';
 import { readGlb, probePoints } from './glb.mjs';
 import { launch, evalMap } from './browser.mjs';
 
+// Forma is pinned: its language changes between releases (0.4 made `_name` local).
+const FORMA = 'forma-3d@0.4.4';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BLOCKOUT = readFileSync(join(ROOT, 'experiments/forma/room-blockout.forma'), 'utf8');
 const TMP = mkdtempSync(join(tmpdir(), 'p2s-test-'));
@@ -29,7 +31,7 @@ const TMP = mkdtempSync(join(tmpdir(), 'p2s-test-'));
 // assignment is what Forma exports to the GLB.
 const CASES = [
   ['blockout: room (exported)', BLOCKOUT],
-  ['blockout: uruli', `${BLOCKOUT}\n__probe = uruli\n`],
+  ['blockout: uruli', `${BLOCKOUT}\nprobe = uruli\n`],
   ['cyl / cone / torus', [
     'a = cyl(0.3, 0.8, at=(1, 2, 0), z0=0)',
     'b = cyl(0.2, 1.2, axis=x, at=(0, -1, 0.5))',
@@ -49,7 +51,7 @@ function formaEval(src, name) {
   const script = join(TMP, `${name}.forma`);
   const glb = join(TMP, `${name}.glb`);
   writeFileSync(script, src);
-  const out = execFileSync('npx', ['-y', 'forma-3d', 'eval', '--strict', '--out', glb, script], {
+  const out = execFileSync('npx', ['-y', FORMA, 'eval', '--strict', '--out', glb, script], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   });
   const parts = {};
@@ -73,6 +75,12 @@ test('blockout: exports the last assignment and leaves uruli out', () => {
   assert.deepEqual(materials.map((m) => m.name), ['floor', 'sofa', 'table']);
   assert.match(glsl, /sdBoxCh\(p-vec3\(2\.35,0\.2,1\.0\),vec3\(0\.5,0\.2,1\.2\),0\.03\)/, 'sofa: chamfered, Forma y=-1 -> shader z=+1');
   assert.doesNotMatch(glsl.split('vec2 map')[1], /length\(p-/, 'uruli sphere must not be in room');
+});
+
+test('underscore names are locals: usable, but not parts and not exported', () => {
+  const s = compile('a = box(1,1,1)\n_tmp = sphere(0.5)\nb = a | add(_tmp)\n_last = box(2,2,2)');
+  assert.equal(s.exported, 'b');
+  assert.deepEqual([...s.parts.keys()], ['a', 'b']);
 });
 
 test('box: at= is the centre, z0= overrides the bottom', () => {

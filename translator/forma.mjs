@@ -355,15 +355,19 @@ export function evaluate(stmts) {
   }
 
   let last = null;
+  // Names starting with '_' are locals (Forma >= 0.4: "_tmp local"): usable
+  // in later statements but neither parts nor exported.
+  const isLocal = (name) => name.startsWith('_');
   for (const s of stmts) {
     current = s.name;
     line = s.line;
     const v = ev(s.body);
     env.set(s.name, v);
-    if (isSolid(v)) last = s.name;
+    if (isSolid(v) && !isLocal(s.name)) last = s.name;
   }
   if (!last) throw new FormaError('script defines no solid');
-  return { parts: env, exported: last, materials };
+  const parts = new Map([...env].filter(([name]) => !isLocal(name)));
+  return { parts, exported: last, materials };
 }
 
 // ---------------------------------------------------------- bounding boxes

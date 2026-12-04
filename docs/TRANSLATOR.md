@@ -32,7 +32,7 @@ Not yet: `rot`, `scale`, `mirror`, `array`, `radial`, `shell`, `revolve`, `loft`
 
 ## What comes out
 
-**Which part.** The last assignment, as Forma exports it (`--part NAME` picks another). In `room-blockout.forma` that's `room`. `uruli` is defined but never added to it, so it isn't in the shader, just as it isn't in Forma's render.
+**Which part.** The last assignment, as Forma exports it (`--part NAME` picks another). Names starting with `_` are locals, as in Forma ≥ 0.4: later statements can use them, but they are never parts and never exported. In `room-blockout.forma` that's `room`. `uruli` is defined but never added to it, so it isn't in the shader, just as it isn't in Forma's render.
 
 **Axes.** Forma is Z-up. The shader is Y-up. A Forma point `(x, y, z)` becomes shader `(x, z, −y)`. That's a proper rotation, so handedness is kept, and it is also the glTF convention, so Forma's GLB lines up with the shader with no further change.
 
@@ -53,7 +53,7 @@ float matRough(float id);
 
 ## How it's checked
 
-`npm test` runs the real Forma CLI on each test script and checks the translator against it:
+`npm test` runs the real Forma CLI, pinned to `forma-3d@0.4.4` because the language changes between releases, on each test script and checks the translator against it:
 
 1. **Bounds.** Every named part's bounding box matches Forma's report within 6 mm.
 2. **Surface.** The generated GLSL is run on the GPU (headless Chromium on SwiftShader) at every vertex of Forma's mesh, where `|d|` must be ≈0. It is also run at each face centroid pushed ±2 cm along the face normal, where the sign must match a ray-parity inside/outside test against Forma's own watertight mesh. The tolerance is 0.5 mm for box-only scenes and 6 mm when there are curves, because Forma tessellates them.
