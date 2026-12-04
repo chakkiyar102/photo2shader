@@ -6,11 +6,16 @@
 <title>photo2shader · annotate</title>
 <style>
 html,body{margin:0;height:100%;background:#151515;color:#ddd;font:13px/1.45 system-ui,sans-serif}
-#bar{position:sticky;top:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#000c;z-index:2}
+body{display:flex;flex-direction:column;overflow-x:hidden}
+#bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#000c;z-index:2}
 #bar b{color:#fff}#mode{min-width:16em}
 kbd{background:#333;border-radius:3px;padding:0 4px}
-#wrap{overflow:auto}
-canvas{display:block;cursor:crosshair}
+#wrap{overflow:auto;flex:1;min-height:0}
+canvas{display:block;cursor:crosshair;touch-action:none}
+#tools{display:flex;gap:6px;flex-wrap:wrap}
+#tools button{min-width:44px;min-height:44px;padding:0 8px;font:600 14px system-ui,sans-serif;background:#222;color:var(--c,#ddd);border:2px solid var(--c,#666);border-radius:6px}
+#tools button[aria-pressed=true]{background:var(--c,#ddd);color:#000}
+@media(max-width:600px){#hint{display:none}}
 </style>
 </head>
 <body>
@@ -19,7 +24,8 @@ canvas{display:block;cursor:crosshair}
   <label>Load annotations <input id="ann" type="file" accept=".json,application/json"></label>
   <span id="warn" style="color:#ffb84f"></span>
   <span id="mode"></span>
-  <span><kbd>x</kbd><kbd>y</kbd><kbd>z</kbd> drag lines along that axis (y = vertical) ·
+  <div id="tools"></div>
+  <span id="hint"><kbd>x</kbd><kbd>y</kbd><kbd>z</kbd> drag lines along that axis (y = vertical) ·
   <kbd>f</kbd> floor corner · <kbd>v</kbd> known vertical (foot, top) · <kbd>c</kbd> ceiling (floor point, then ceiling above it) ·
   <kbd>o</kbd> origin · <kbd>d</kbd> delete line · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> relabel line to x/y/z · <kbd>u</kbd> undo · <kbd>s</kbd> save</span>
 </div>
@@ -27,11 +33,34 @@ canvas{display:block;cursor:crosshair}
 <script>
 // Everything is stored in the photo's own pixel coordinates (origin top-left).
 const S = { extra: {}, image: null, lines: { x: [], y: [], z: [] }, floorCorners: [], scale: {}, ceiling: null, origin: null };
-const COL = { x: '#ff5a4f', y: '#58d36a', z: '#4f9dff', f: '#ffd84f', v: '#e07cff', c: '#4fe0e0', o: '#ffffff', d: '#ff3030', 1: '#ff5a4f', 2: '#58d36a', 3: '#4f9dff' };
-const NAMES = { x: 'x lines', y: 'vertical (y) lines', z: 'z lines', f: 'floor corners', v: 'known vertical', c: 'ceiling point', o: 'origin', d: 'click a line to delete', 1: 'click a line to make it x', 2: 'click a line to make it y', 3: 'click a line to make it z' };
-let mode = 'x', img = null, k = 1, drag = null, pending = [], history = [];
+const COL = { p: '#ccc', x: '#ff5a4f', y: '#58d36a', z: '#4f9dff', f: '#ffd84f', v: '#e07cff', c: '#4fe0e0', o: '#ffffff', d: '#ff3030', 1: '#ff5a4f', 2: '#58d36a', 3: '#4f9dff' };
+const NAMES = { p: 'pan (drag to scroll)', x: 'x lines', y: 'vertical (y) lines', z: 'z lines', f: 'floor corners', v: 'known vertical', c: 'ceiling point', o: 'origin', d: 'click a line to delete', 1: 'click a line to make it x', 2: 'click a line to make it y', 3: 'click a line to make it z' };
+let mode = 'x', img = null, k = 1, fit = 1, zoom = 1, drag = null, panFrom = null, pending = [], history = [];
 const cv = document.getElementById('cv'), g = cv.getContext('2d');
-const setMode = (m) => { mode = m; pending = []; document.getElementById('mode').innerHTML = `Mode: <b style="color:${COL[m]}">${NAMES[m]}</b>`; draw(); };
+const setMode = (m) => { mode = m; pending = []; document.querySelectorAll('#tools [data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m)); document.getElementById('mode').innerHTML = `Mode: <b style="color:${COL[m]}">${NAMES[m]}</b>`; draw(); };
+const wrap = document.getElementById('wrap');
+const undo = () => { history.pop()?.(); draw(); };
+function setZoom(z) {
+  z = Math.max(1, Math.min(4, z));
+  if (!img || z === zoom) { zoom = z; return; }
+  // keep the photo point at the centre of the visible area fixed
+  const cx = (wrap.scrollLeft + wrap.clientWidth / 2) / k, cy = (wrap.scrollTop + wrap.clientHeight / 2) / k;
+  zoom = z; k = fit * zoom;
+  cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+  wrap.scrollLeft = cx * k - wrap.clientWidth / 2; wrap.scrollTop = cy * k - wrap.clientHeight / 2;
+  draw();
+}
+for (const [label, name, act] of [
+  ['x', 'x lines', 'x'], ['y ↕', 'vertical y lines', 'y'], ['z', 'z lines', 'z'], ['Floor', 'floor corner', 'f'], ['Vert', 'known vertical', 'v'],
+  ['Ceil', 'ceiling point', 'c'], ['Origin', 'origin', 'o'], ['Delete', 'delete line', 'd'], ['→x', 'relabel line to x', '1'], ['→y', 'relabel line to y', '2'],
+  ['→z', 'relabel line to z', '3'], ['Pan', 'pan mode', 'p'], ['+', 'zoom in', () => setZoom(zoom * 1.5)], ['−', 'zoom out', () => setZoom(zoom / 1.5)],
+  ['Undo', 'undo', undo], ['Save', 'save annotations', () => save()],
+]) {
+  const b = document.createElement('button');
+  b.textContent = label; b.setAttribute('aria-label', name); b.type = 'button';
+  if (typeof act === 'string') { b.dataset.mode = act; b.style.setProperty('--c', COL[act]); b.onclick = () => setMode(act); } else b.onclick = act;
+  document.getElementById('tools').append(b);
+}
 setMode('x');
 
 function load(src) {
@@ -39,7 +68,7 @@ function load(src) {
   img.onload = () => {
     S.image = [img.naturalWidth, img.naturalHeight];
     checkSize();
-    k = Math.min(1, (innerWidth - 4) / img.naturalWidth);
+    fit = Math.min(1, (innerWidth - 4) / img.naturalWidth); zoom = 1; k = fit;
     cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
     draw();
   };
@@ -62,9 +91,10 @@ document.getElementById('file').onchange = (e) => { const f = e.target.files[0];
 const P = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k]; };
 cv.addEventListener('pointerdown', (e) => {
   if (!img) return;
+  if (mode === 'p') { panFrom = [e.clientX, e.clientY, wrap.scrollLeft, wrap.scrollTop]; cv.setPointerCapture(e.pointerId); return; }
   const p = P(e);
   if (mode === 'd' || '123'.includes(mode)) {
-    let best = null, bd = 8;
+    let best = null, bd = e.pointerType === 'touch' ? 20 : 8;
     for (const ax of 'xyz') S.lines[ax].forEach((s, i) => {
       const [x1, y1, x2, y2] = s, dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy;
       const t = L ? Math.max(0, Math.min(1, ((p[0] - x1) * dx + (p[1] - y1) * dy) / L)) : 0;
@@ -95,8 +125,12 @@ cv.addEventListener('pointerdown', (e) => {
   }
   draw();
 });
-cv.addEventListener('pointermove', (e) => { if (drag) { drag[1] = P(e); draw(); } });
+cv.addEventListener('pointermove', (e) => {
+  if (panFrom) { wrap.scrollLeft = panFrom[2] - (e.clientX - panFrom[0]); wrap.scrollTop = panFrom[3] - (e.clientY - panFrom[1]); }
+  if (drag) { drag[1] = P(e); draw(); }
+});
 cv.addEventListener('pointerup', () => {
+  panFrom = null;
   if (!drag) return;
   const [a, b] = drag; drag = null;
   if (Math.hypot(a[0] - b[0], a[1] - b[1]) * k > 6) {
@@ -108,7 +142,7 @@ addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   const key = e.key.toLowerCase();
   if ('xyzfvcod123'.includes(key) && key.length === 1) setMode(key);
-  else if (key === 'u') { history.pop()?.(); draw(); }
+  else if (key === 'u') undo();
   else if (key === 's') save();
 });
 
