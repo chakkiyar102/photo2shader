@@ -40,6 +40,7 @@ function result(r) {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = k; dd.textContent = v;
     if (k === 'fovY') dd.id = 'fov';
+    if (k === 'Scale source') dd.id = 'scale';
     return [dt, dd];
   }));
   $('needfloor').hidden = r.room;

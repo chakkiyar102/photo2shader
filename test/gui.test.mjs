@@ -6,12 +6,14 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGui } from '../gui/server.mjs';
-import { project } from '../camera/solve.mjs';
+import { project, roomForma, solve } from '../camera/solve.mjs';
 import { launch, renderScene } from '../scorer/render.mjs';
 import { encodePng } from '../scorer/png.mjs';
+import { compile } from '../translator/forma.mjs';
+import { emitScene } from '../translator/glsl.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CAM = { ro: [-2.5, 1.6, -3.5], ta: [1.2, 0.3, 0.8], up: [0, 1, 0], fovY: 55 };
+const CAM = { ro: [-1, 1.6, -4], ta: [1, 1.2, 5.25], up: [0, 1, 0], fovY: 55 };
 const SIZE = [960, 720];
 const slow = { timeout: 240000 };
 const IKEA = join(ROOT, 'test/fixtures/ikea-one-point.jpg');
@@ -23,8 +25,8 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   browser = await launch();
   const page = await browser.newPage();
-  // The bare shell has only one detectable vertical edge from this view; the furniture block-out (same room) has more.
-  const { image } = await renderScene(page, readFileSync(join(ROOT, 'experiments/forma/room-blockout.glsl'), 'utf8'), { ...CAM, hour: 10 }, ...SIZE);
+  const glsl = emitScene(compile(roomForma({ x: [-4, 4], z: [-5.25, 5.25], height: 2.8 }))).glsl;
+  const { image } = await renderScene(page, glsl, { ...CAM, hour: 10 }, ...SIZE);
   await page.close();
   png = Buffer.from(encodePng(image));
 }, { timeout: 120000 });
@@ -35,10 +37,8 @@ after(async () => {
 });
 
 const post = (path, body, headers = {}) => fetch(base + path, { method: 'POST', body, headers });
-// Floor points on the far walls that fall inside the photo (the camera sees only one true corner).
-const corners = () => [[4, 5.25], [4, 0], [0, 5.25]]
-  .map(([x, z]) => project(CAM, [x, 0, z], SIZE))
-  .filter(([u, v]) => u > 0 && u < SIZE[0] && v > 0 && v < SIZE[1]);
+// The two back floor corners are the only room corners inside the frame.
+const corners = () => [[-4, 5.25], [4, 5.25]].map(([x, z]) => project(CAM, [x, 0, z], SIZE));
 const withRoom = (draft) => ({ ...draft, floorCorners: corners(), scale: { cameraHeight: 1.6 } });
 // fetch() normalises ".."; http.request with an explicit path does not.
 const rawStatus = (path) => new Promise((res, rej) => request(base, { path }, (r) => { r.resume(); res(r.statusCode); }).on('error', rej).end());
@@ -56,6 +56,14 @@ test('API: synthetic photo runs detect, solve, room, score', slow, async () => {
   assert.equal(out.room, true);
   assert.ok(Math.abs(out.camera.fovY - 55) < 1.5, `fovY ${out.camera.fovY}`);
   assert.equal(typeof out.score.loss, 'number');
+  assert.match(out.scaleSource, /1\.6 m/);
+  // Geometry: the solved back corners are 8 m apart and the camera 9.25 m from their line (the solve may turn the room).
+  const sol = solve(JSON.parse(readFileSync(join(ROOT, 'out/gui', run.id, 'annotations.json'), 'utf8')));
+  const [a, b] = sol.room.floorPoints, [cx, , cz] = sol.camera.ro;
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const dist = Math.abs((b[0] - a[0]) * (a[1] - cz) - (a[0] - cx) * (b[1] - a[1])) / len;
+  assert.ok(Math.abs(len - 8) < 0.15, `corner span ${len}`);
+  assert.ok(Math.abs(dist - 9.25) < 0.3, `camera distance ${dist}`);
   for (const f of ['photo.png', 'draft.json', 'annotations.json', 'camera.json', 'room.forma', 'room.glsl', 'viewer.html', 'compare.png']) {
     assert.ok(existsSync(join(ROOT, 'out/gui', run.id, f)), f);
   }
@@ -123,6 +131,7 @@ test('page: upload, fix lines, solve, step-in viewer, reload, phone width', slow
     await annot.evaluate((s) => window.__loadSpec(s), withRoom(draft));
     await page.click('#solve');
     await page.waitForFunction(() => document.getElementById('compare').naturalWidth > 0, null, { timeout: 180000 });
+    assert.match(await page.textContent('#scale'), /1\.6 m/);
     const fovText = await page.textContent('#fov');
     assert.ok(Math.abs(parseFloat(fovText) - 55) < 1.5, fovText);
     await page.waitForFunction(() => document.getElementById('viewer').contentWindow.__frame > 0, null, { timeout: 180000 });

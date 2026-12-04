@@ -251,7 +251,7 @@ export function solve(spec) {
     h = sc.vertical.length / L1;
     scaleSource = `vertical of ${sc.vertical.length} m`;
   } else if (sc.cameraHeight) {
-    h = sc.cameraHeight; scaleSource = 'given camera height';
+    h = sc.cameraHeight; scaleSource = `given camera height ${h} m`;
   } else {
     h = 1.4; scaleSource = 'default camera height 1.4 m (no scale given)';
   }
