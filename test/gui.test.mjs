@@ -162,3 +162,20 @@ test('page: no floor corners shows the message, not the viewer', slow, async () 
     assert.equal(await page.locator('#room').isVisible(), false);
   } finally { await page.close(); }
 });
+
+test('page: annotate toolbar works by touch inside the step-2 iframe', slow, async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    const page = await ctx.newPage();
+    await page.goto(base + '/');
+    await page.setInputFiles('#file', { name: 'room.png', mimeType: 'image/png', buffer: png });
+    await page.waitForFunction(() => document.getElementById('annot').contentWindow.__spec?.()?.image, null, { timeout: 120000 });
+    const annot = page.frame({ url: /annotate\.html/ });
+    await annot.getByRole('button', { name: 'floor corner', exact: true }).tap();
+    await annot.locator('#cv').scrollIntoViewIfNeeded();
+    const box = await annot.locator('#cv').boundingBox();
+    await page.touchscreen.tap(box.x + 60, box.y + 60);
+    await page.touchscreen.tap(box.x + 120, box.y + 90);
+    assert.equal(await annot.evaluate(() => window.__spec().floorCorners.length), 2);
+  } finally { await ctx.close(); }
+});
