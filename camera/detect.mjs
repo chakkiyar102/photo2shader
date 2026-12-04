@@ -12,6 +12,8 @@ import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { launch, loadPhoto } from '../scorer/render.mjs';
 import { detectSegments, labelSegments } from './lines.mjs';
+import { readExif } from './exif.mjs';
+import { focalFrom35mm } from './solve.mjs';
 
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
@@ -28,7 +30,9 @@ export async function detectFile(path, { maxWidth = 1280, browser: shared } = {}
       let img = await loadPhoto(page, photo, mime, maxWidth);
       if (img.natural[0] < maxWidth) img = await loadPhoto(page, photo, mime); // never upscale
       const [nw, nh] = img.natural, k = nw / img.w;
-      const labelled = labelSegments(detectSegments(img), [img.w, img.h]);
+      // EXIF focal is a prior for frames whose focal orthogonality can't fix (one-point views).
+      const f35 = mime === 'image/jpeg' ? readExif(photo).focal35mm : undefined;
+      const labelled = labelSegments(detectSegments(img), [img.w, img.h], f35 ? { focalPrior: focalFrom35mm(f35, [img.w, img.h]) } : {});
       const r = (v, max) => +Math.min(max, Math.max(0, v * k)).toFixed(2);
       const lines = {};
       let segments = 0;
