@@ -37,3 +37,19 @@ function parseTiff(t) {
   });
   return out;
 }
+
+// Displayed pixel size and mime type of a PNG or JPEG (EXIF orientation 5-8
+// swaps the axes, as browsers do); null for anything else.
+export function imageSize(buf) {
+  if (buf.length > 24 && buf.readUInt32BE(0) === 0x89504e47) return { mime: 'image/png', width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  if (buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  for (let p = 2; p + 9 < buf.length && buf[p] === 0xff; p += 2 + buf.readUInt16BE(p + 2)) {
+    const m = buf[p + 1];
+    if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) {
+      let [width, height] = [buf.readUInt16BE(p + 7), buf.readUInt16BE(p + 5)];
+      if (readExif(buf).orientation >= 5) [width, height] = [height, width];
+      return { mime: 'image/jpeg', width, height };
+    }
+  }
+  return null;
+}
