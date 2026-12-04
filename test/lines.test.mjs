@@ -13,6 +13,7 @@ import { encodePng } from '../scorer/png.mjs';
 import { compile } from '../translator/forma.mjs';
 import { emitScene } from '../translator/glsl.mjs';
 
+const DEG = Math.PI / 180;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CAM = { ro: [-2.5, 1.6, -3.5], ta: [1.2, 0.3, 0.8], up: [0, 1, 0], fovY: 55 };
 const SIZE = [960, 720];
@@ -34,8 +35,8 @@ const fovErr = (r) => Math.abs(r.camera.fovY - CAM.fovY);
 const unit = (a) => { const n = Math.hypot(...a); return a.map((x) => x / n); };
 // Labels only fix the room axes up to a turn of 90 degrees about the vertical
 // (x and z can come out swapped), so compare the view direction modulo that.
-const viewOff = (c) => {
-  const d = unit(c.ta.map((x, i) => x - c.ro[i])), t = unit(CAM.ta.map((x, i) => x - CAM.ro[i]));
+const viewOff = (c, ref = CAM) => {
+  const d = unit(c.ta.map((x, i) => x - c.ro[i])), t = unit(ref.ta.map((x, i) => x - ref.ro[i]));
   return Math.min(...[0, 1, 2, 3].map((k) => {
     let [x, y, z] = t;
     for (let i = 0; i < k; i++) [x, z] = [-z, x];
@@ -114,6 +115,15 @@ test('one-point perspective labels without throwing', async () => {
   const cam = { ro: [0, 1.4, -4], ta: [0, 1.4, 0], up: [0, 1, 0], fovY: 55 };
   const { lines } = detect(await render(shellGlsl(), cam));
   assert.ok(lines.y.length > 0 && lines.x.length + lines.z.length > 0);
+});
+
+test('straight-on room: depth lines found, view direction within 0.5 degrees given the focal', async () => {
+  const cam = { ro: [0, 1.4, -4.5], ta: [0, 1.25, 5.25], up: [0, 1, 0], fovY: 55 };
+  const { lines } = detect(await render(shellGlsl(), cam));
+  assert.ok(lines.z.length >= 4, `z has ${lines.z.length} segments`);
+  const r = solve({ image: SIZE, lines, focal: 1 / Math.tan(cam.fovY / 2 * DEG) });
+  const a = viewOff(r.camera, cam);
+  assert.ok(a < 0.5, `view direction off by ${a}`);
 });
 
 test('detect CLI: a 1920x1440 photo with --max-width 960 solves from natural-pixel lines', async () => {

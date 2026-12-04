@@ -201,6 +201,25 @@ export function labelSegments(segs, [w, h], opts = {}) {
       const d = dir(c.v);
       if (d && !kept.some((k) => Math.abs(d[0] * k.d[0] + d[1] * k.d[1] + d[2] * k.d[2]) > Math.cos(4 * DEG))) kept.push({ ...c, d });
     }
+    // Extras by marginal score: each is scored on the pool segments the picks
+    // before it do not explain. Without them the scatter of VPs along one dominant
+    // cluster (the across-frame lines of a one-point view) fills all slots and a
+    // weaker second cluster (the depth lines) never gets a candidate.
+    const hit = (c) => pool.map((e) => sinErr(e, c.v) < sTol);
+    const covered = new Uint8Array(pool.length);
+    for (const k of kept) hit(k).forEach((h, i) => { if (h) covered[i] = 1; });
+    const hits = out.map(hit);
+    for (let n = 0; n < keep; n++) {
+      let bi = -1, bm = 0;
+      hits.forEach((hs, i) => {
+        let m = 0;
+        for (let k = 0; k < pool.length; k++) if (hs[k] && !covered[k]) m += pool[k].len;
+        if (m > bm) { bm = m; bi = i; }
+      });
+      if (bi < 0) break;
+      hits[bi].forEach((h, k) => { if (h) covered[k] = 1; });
+      kept.push({ ...out[bi], d: dir(out[bi].v) });
+    }
     return kept;
   };
 
@@ -209,10 +228,13 @@ export function labelSegments(segs, [w, h], opts = {}) {
     const a = [u[0], u[1], F * u[2]], b = [v[0], v[1], F * v[2]];
     return (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b));
   };
-  // F^2 = -(v1.v2) for two finite VPs; null when not computable.
+  // F^2 = -(v1.v2) for two finite VPs; null when not computable. A VP beyond
+  // the 'far' threshold (20 image heights) gives no focal estimate: its
+  // orthogonality to the other VP is then a direction test (cosAt).
+  const isFar = (v) => Math.abs(v[2]) < 1e-9 || Math.hypot(v[0], v[1]) / Math.abs(v[2]) > 20;
   const f2 = (u, v) => {
     const c = u[2] * v[2];
-    if (Math.abs(c) < 1e-6) return null;
+    if (isFar(u) || isFar(v)) return null;
     return -(u[0] * v[0] + u[1] * v[1]) / c;
   };
   // A group of VPs is compatible when one focal makes them mutually orthogonal.
@@ -266,8 +288,8 @@ export function labelSegments(segs, [w, h], opts = {}) {
   // Name the horizontals. A VP is near infinity beyond 20 image heights.
   const hv = best.vps.slice(1);
   const pos = (v) => (Math.abs(v[2]) > 1e-9 ? [v[0] / v[2], v[1] / v[2]] : null);
-  const far = (v) => { const p = pos(v); return !p || Math.hypot(...p) > 20; };
-  let names = ['z', 'x'];
+  const far = isFar;
+  let names = hv.length === 1 && far(hv[0]) ? ['x'] : ['z', 'x']; // one far horizontal VP: across-frame lines
   if (hv.length === 2) {
     const [a, b] = hv;
     if (!far(a) && !far(b)) names = pos(a)[0] > pos(b)[0] ? ['x', 'z'] : ['z', 'x'];
