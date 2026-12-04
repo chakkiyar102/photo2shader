@@ -169,7 +169,9 @@ function walk(dt){
   if(l>LEASH)sro=o.map((x,i)=>ro0[i]+x*LEASH/l);
   dirty=true;
 }
-(function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,.5);last=now;if(CAM)walk(dt);if(dirty){dirty=false;draw();}})(last);
+// Credit elapsed time under the current key state; called before any change to the held keys so walking is frame-rate independent.
+function flush(){const n=performance.now();if(CAM)walk(Math.max(0,Math.min((n-last)/1000,.5)));last=n;}
+(function loop(){requestAnimationFrame(loop);flush();if(dirty){dirty=false;draw();}})();
 addEventListener('resize',()=>{layout();dirty=true;});
 hs.oninput=()=>{hour=+hs.value;dirty=true;};
 let drag=null;
@@ -182,15 +184,15 @@ if(CAM){
   addEventListener('keydown',e=>{
     if(e.target.tagName==='INPUT'&&e.target.type!=='range'||e.ctrlKey||e.metaKey||e.altKey)return;
     const k=e.key.toLowerCase();
-    if(KEYS[k]){held.add(KEYS[k]);e.preventDefault();}
+    if(KEYS[k]){flush();held.add(KEYS[k]);e.preventDefault();}
     else if(k==='r')reset();
     else if(k==='p'&&ph)setPh(+ph.value?0:.5);
   });
-  addEventListener('keyup',e=>held.delete(KEYS[e.key.toLowerCase()]));
-  addEventListener('blur',()=>held.clear());
+  addEventListener('keyup',e=>{flush();held.delete(KEYS[e.key.toLowerCase()]);});
+  addEventListener('blur',()=>{flush();held.clear();});
   document.querySelectorAll('.pad button').forEach(b=>{
-    b.addEventListener('pointerdown',e=>{held.add(b.dataset.m);b.setPointerCapture(e.pointerId);});
-    for(const t of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,()=>held.delete(b.dataset.m));
+    b.addEventListener('pointerdown',e=>{flush();held.add(b.dataset.m);b.setPointerCapture(e.pointerId);});
+    for(const t of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,()=>{flush();held.delete(b.dataset.m);});
     b.addEventListener('contextmenu',e=>e.preventDefault());
   });
   const ptrs=new Map(),pd=()=>{const[a,b]=[...ptrs.values()];return Math.hypot(a[0]-b[0],a[1]-b[1]);};
