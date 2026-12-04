@@ -11,7 +11,7 @@ node scorer/cli.mjs scene.glsl photo.jpg camera.json --compare cmp.png
 
 To look around the result from this camera, pass `camera.json` (and the photo) to the translator: see "Step-in viewer" in `TRANSLATOR.md`.
 
-**Reviewing a draft:** in `annotate.html` use "Load annotations" to open a draft `annotations.json` over the photo (a warning shows if its image size differs from the photo). Press `d` and click a line to delete it, or `1`/`2`/`3` and click a line to relabel it x/y/z; `u` undoes. Extra top-level keys such as `auto` are kept when you save with `s`.
+**Reviewing a draft:** in `annotate.html` use "Load annotations" to open a draft `annotations.json` over the photo (a warning shows if its image size differs from the photo). Press `d` and click a line to delete it, or `1`/`2`/`3` and click a line to relabel it x/y/z; `u` undoes. On a phone use the on-screen toolbar buttons (one per mode, plus Undo, Save, zoom +/− and Pan to scroll instead of draw). Extra top-level keys such as `auto` are kept when you save with `s`.
 
 ## Input: `annotations.json`
 
