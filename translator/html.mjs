@@ -11,18 +11,34 @@
 // render the scene identically. Uniforms: uR (px), uHour, uRo/uTa (camera
 // position/target), uUp (camera up, for roll; (0,1,0) when level), uFocal (focal length in units of half the image height,
 // i.e. 1/tan(fovY/2)), uMode (0 shaded, 1 material ids).
+const NOISE = `float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);}
+`;
+
+// GLSL from before matAlbedo took p (matAlbedo(float id)) still renders.
 export function fragmentSource(glsl) {
   return `precision highp float;
 uniform vec2 uR;uniform float uHour,uFocal,uMode;uniform vec3 uRo,uTa,uUp;
+uniform vec4 uSun,uLight;
 #define PI 3.14159265
 vec3 sunD,sunC,skyC;float sunI;
 ${glsl}
+${/float vnoise\(/.test(glsl) ? '' : NOISE}
 vec3 nor(vec3 p){vec2 e=vec2(.0005,0.);return normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x,map(p+e.yxy).x-map(p-e.yxy).x,map(p+e.yyx).x-map(p-e.yyx).x));}
 float shadow(vec3 ro,vec3 rd){float r=1.,t=.02;for(int i=0;i<48;i++){float h=map(ro+rd*t).x;r=min(r,10.*h/t);t+=clamp(h,.02,.4);if(r<.001||t>20.)break;}return clamp(r,0.,1.);}
 float ao(vec3 p,vec3 n){float o=0.,s=1.;for(int i=1;i<=5;i++){float h=.03*float(i);o+=(h-map(p+n*h).x)*s;s*=.7;}return clamp(1.-2.5*o,0.,1.);}
 vec3 sky(vec3 rd){
   vec3 c=mix(skyC*1.1,skyC*.45,clamp(rd.y,0.,1.));
   c=mix(c,vec3(.12,.11,.1),smoothstep(0.,-.06,rd.y));
+  if(uLight.w>0.){
+    // Garden backdrop: a band of sunlit foliage below a ragged canopy line.
+    float az=atan(rd.z,rd.x);vec2 q=vec2(az*9.,rd.y*9.);
+    float line=.42+.18*vnoise(vec2(az*4.,1.))+.08*vnoise(vec2(az*17.,3.));
+    float leaf=vnoise(q*3.)*.6+vnoise(q*9.)*.4;
+    vec3 g=mix(vec3(.05,.12,.03),vec3(.35,.55,.15),leaf)*(.6+.8*max(dot(normalize(vec3(rd.x,0.,rd.z)),normalize(vec3(sunD.x,0.,sunD.z))),0.));
+    c=mix(c,g*uLight.w*2.,smoothstep(line,line-.04,rd.y));
+  }
   return c+sunC*sunI*pow(max(dot(rd,sunD),0.),400.)*4.;
 }
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
@@ -32,6 +48,8 @@ void main(){
   float el=sin(clamp(k,-.1,1.1)*PI)*1.05-.03;
   sunD=normalize(vec3(-cos(el)*.8,sin(el),cos(el)*mix(-1.,1.,clamp(k,0.,1.))*.75));
   sunI=smoothstep(-.02,.12,el);
+  // A fitted sun (uSun.w > 0: direction toward the sun, intensity) overrides the hour.
+  if(uSun.w>0.){sunD=normalize(uSun.xyz);sunI=uSun.w;el=asin(clamp(sunD.y,-1.,1.));}
   sunC=mix(vec3(1.,.45,.2),vec3(1.,.93,.82),smoothstep(.05,.6,el))*3.;
   skyC=mix(vec3(.45,.32,.32),vec3(.5,.62,.85),smoothstep(.05,.5,el));
   vec3 ro=uRo,fw=normalize(uTa-ro),rt=normalize(cross(fw,uUp)),up=cross(rt,fw);
@@ -47,16 +65,27 @@ void main(){
   vec3 col;
   if(id<0.)col=sky(rd);
   else{
-    vec3 p=ro+rd*t,n=nor(p),a=matAlbedo(id);
+    vec3 p=ro+rd*t,n=nor(p),a=${/matAlbedo\(float id\)/.test(glsl) ? 'matAlbedo(id)' : 'matAlbedo(id,p)'};
     float o=ao(p,n),dif=max(dot(n,sunD),0.),sh=dif>0.?shadow(p+n*.01,sunD):0.;
-    vec3 amb=skyC*(.25+.2*n.y)*o+vec3(.03)*o;
+    // uLight: x sky-light gain (0 = 1), y bounce light from the room, z exposure (0 = .55), w garden backdrop.
+    float ag=uLight.x>0.?uLight.x:1.;
+    vec3 amb=(skyC*(.25+.2*n.y)*ag+vec3(.03)+vec3(1.,.93,.85)*uLight.y)*o;
     col=a*(sunC*sunI*dif*sh+amb);
     float g=1.-matRough(id);
     col+=sunC*sunI*sh*pow(max(dot(n,normalize(sunD-rd)),0.),8.+80.*g)*g*.3;
   }
-  col=aces(col*.55);
+  col=aces(col*(uLight.z>0.?uLight.z:.55));
   gl_FragColor=vec4(pow(col,vec3(1./2.2)),1.);
 }`;
+}
+
+// camera.light (optional, from a stage 4 fit): { sun: [x,y,z] toward the sun,
+// sunI, sky, bounce, exposure, garden }. Absent fields keep the hour model.
+export function lightUniforms(l = {}) {
+  return {
+    sun: l.sun ? [...l.sun, l.sunI ?? 1] : [0, 1, 0, 0],
+    light: [l.sky ?? 0, l.bounce ?? 0, l.exposure ?? 0, l.garden ?? 0],
+  };
 }
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -65,7 +94,7 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // photo: { dataUrl, width, height }, only together with camera.
 export function emitHtml({ glsl, bounds, part, materials }, { title = 'photo2shader preview', camera, photo } = {}) {
   if (photo && !camera) throw new Error('photo needs a camera');
-  const cam = camera && { ro: camera.ro, ta: camera.ta, up: camera.up ?? [0, 1, 0], fovY: camera.fovY, hour: camera.hour ?? 10 };
+  const cam = camera && { ro: camera.ro, ta: camera.ta, up: camera.up ?? [0, 1, 0], fovY: camera.fovY, hour: camera.hour ?? 10, ...lightUniforms(camera.light) };
   const c = bounds.min.map((x, i) => (x + bounds.max[i]) / 2);
   const ext = Math.hypot(...bounds.max.map((x, i) => x - bounds.min[i]));
   const legend = materials
@@ -132,8 +161,8 @@ gl.useProgram(pr);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
 gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-const u={};['uR','uHour','uRo','uTa','uUp','uFocal','uMode'].forEach(n=>u[n]=gl.getUniformLocation(pr,n));
-gl.uniform3f(u.uUp,0,1,0);gl.uniform1f(u.uFocal,q.has('focal')?+q.get('focal'):1.6);gl.uniform1f(u.uMode,+(q.get('mode')||0));
+const u={};['uR','uHour','uRo','uTa','uUp','uFocal','uMode','uSun','uLight'].forEach(n=>u[n]=gl.getUniformLocation(pr,n));
+gl.uniform3f(u.uUp,0,1,0);if(CAM){gl.uniform4fv(u.uSun,CAM.sun);gl.uniform4fv(u.uLight,CAM.light);}gl.uniform1f(u.uFocal,q.has('focal')?+q.get('focal'):1.6);gl.uniform1f(u.uMode,+(q.get('mode')||0));
 let dirty=true;window.__frame=0;
 const sub=(a,b)=>a.map((x,i)=>x-b[i]),foc=f=>1/Math.tan(f*Math.PI/360);
 let ro0,D,yaw0,pitch0,focal,sro,held=new Set(),last=performance.now();
@@ -173,7 +202,7 @@ function walk(dt){
 function flush(){const n=performance.now();if(CAM)walk(Math.max(0,Math.min((n-last)/1000,.5)));last=n;}
 (function loop(){requestAnimationFrame(loop);flush();if(dirty){dirty=false;draw();}})();
 addEventListener('resize',()=>{layout();dirty=true;});
-hs.oninput=()=>{hour=+hs.value;dirty=true;};
+hs.oninput=()=>{hour=+hs.value;if(CAM)gl.uniform4f(u.uSun,0,1,0,0);dirty=true;};
 let drag=null;
 if(CAM){
   const KEYS={w:'f',arrowup:'f',s:'b',arrowdown:'b',a:'l',arrowleft:'l',d:'r',arrowright:'r',q:'d',pagedown:'d',e:'u',pageup:'u'};

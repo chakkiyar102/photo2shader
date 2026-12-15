@@ -8,7 +8,8 @@
 //   float sdBox / sdBoxCh / sdCyl / sdCone / sdTorus   SDF helpers
 //   vec2  opU / opS / opI                              CSG on (dist, matId)
 //   vec2  map(vec3 p)                                  (distance, material id)
-//   vec3  matAlbedo(float id)                          base colour per material
+//   vec3  matAlbedo(float id, vec3 p)                  base colour per material at p
+//         (a material named laterite* or terrazzo* gets that procedural pattern)
 //   float matRough(float id)
 // and the comment header lists the material ids by part name, so later stages
 // (light + materials) can key off them.
@@ -33,7 +34,35 @@ const PALETTE = [
   [0.20, 0.32, 0.45], [0.45, 0.50, 0.30], [0.60, 0.20, 0.20], [0.35, 0.35, 0.38],
 ];
 
-const HELPERS = `float sdBox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
+// Procedural finishes, keyed by material name prefix. Walls are axis-aligned,
+// so p.x+p.z runs along any wall and p.y up it.
+const PATTERNS = { laterite: 'patLaterite', terrazzo: 'patTerrazzo' };
+const albedoExpr = (m) => {
+  const k = Object.keys(PATTERNS).find((name) => m.name.toLowerCase().startsWith(name));
+  return k ? `${PATTERNS[k]}(p,${v3(m.color)})` : v3(m.color);
+};
+
+const HELPERS = `float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);}
+// Laterite: 40 x 20 cm blocks in running bond, 1.8 cm grey mortar, pitted red-brown stone.
+vec3 patLaterite(vec3 p,vec3 c){
+  vec2 u=vec2(p.x+p.z,p.y)/vec2(.40,.20);float row=floor(u.y);u.x+=.5*mod(row,2.);
+  vec2 f=fract(u),id=floor(u);
+  float m=min(min(f.x,1.-f.x)*.40,min(f.y,1.-f.y)*.20);
+  float blk=.8+.35*hash2(id);
+  float pit=vnoise(u*vec2(28.,14.))*.6+vnoise(u*vec2(70.,35.))*.4;
+  vec3 stone=c*blk*mix(.55,1.25,pit);
+  return mix(vec3(.42,.4,.37),stone,smoothstep(.007,.011,m));
+}
+// Terrazzo: base colour with dense small chips, dark and light.
+vec3 patTerrazzo(vec3 p,vec3 c){
+  vec2 u=p.xz/.012,i=floor(u),f=fract(u);float h=hash2(i);
+  float chip=step(.5,h)*step(length(f-.5),.22+.2*hash2(i+7.));
+  vec3 cc=h>.85?vec3(.08):h>.7?vec3(.85,.82,.78):c*.6;
+  return mix(c*(.92+.16*vnoise(p.xz*3.)),cc,chip);
+}
+float sdBox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
 // Box with its four vertical edges chamfered at 45 degrees (Forma bevel(vertical,w), segs=1).
 float sdBoxCh(vec3 p,vec3 b,float w){return max(sdBox(p,b),(abs(p.x)+abs(p.z)-(b.x+b.z-w))*.70710678);}
 // Cylinder along y: radius r, half-height h.
@@ -121,8 +150,8 @@ vec2 map(vec3 p){
 ${lines.join('\n')}
   return ${out};
 }
-vec3 matAlbedo(float id){
-${chain((m) => v3(m.color), 'vec3(.5)')}
+vec3 matAlbedo(float id,vec3 p){
+${chain((m) => albedoExpr(m), 'vec3(.5)')}
 }
 float matRough(float id){
 ${chain((m) => f(m.roughness), '.6')}

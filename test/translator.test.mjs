@@ -163,3 +163,11 @@ for (const [label, src] of CASES) {
     assert.ok(strict / signed >= 0.99, `only ${strict}/${signed} offset points strictly on the right side`);
   });
 }
+
+test('materials named laterite* / terrazzo* get procedural patterns; others stay flat', () => {
+  const { glsl } = emitScene(compile('a = box(1,1,1) | mat("laterite_wall", color=(0.5,0.2,0.1))\nb = box(1,1,1, at=(2,0,0)) | mat("terrazzo", color=(0.5,0.5,0.5))\nc = box(1,1,1, at=(4,0,0)) | mat("plaster", color=(0.8,0.8,0.8))\nd = a | add(b) | add(c)'));
+  assert.match(glsl, /vec3 matAlbedo\(float id,vec3 p\)/);
+  assert.match(glsl, /return patLaterite\(p,vec3\(0\.5,0\.2,0\.1\)\);/);
+  assert.match(glsl, /return patTerrazzo\(p,/);
+  assert.match(glsl, /return vec3\(0\.8,0\.8,0\.8\);/);
+});

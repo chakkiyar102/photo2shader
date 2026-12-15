@@ -105,3 +105,20 @@ test('a wrong albedo shows up in its own region only, with the right gain', asyn
   }
   assert.ok(by.sofa.mae > 5 * Math.max(by.floor.mae, by.table.mae), 'sofa error should dominate');
 });
+
+test('light: no light block renders exactly as before; a fitted sun and patterns change it', async () => {
+  const { compile } = await import('../translator/forma.mjs');
+  const { emitScene } = await import('../translator/glsl.mjs');
+  const page = await browser.newPage();
+  try {
+    const a = (await renderScene(page, GLSL, CAM, 128, 96)).image;
+    const b = (await renderScene(page, GLSL, { ...CAM, light: {} }, 128, 96)).image;
+    assert.equal(mae(a, b), 0);
+    const c = (await renderScene(page, GLSL, { ...CAM, light: { sun: [0.3, 0.5, -0.8], sunI: 2, bounce: 0.3, exposure: 0.9, garden: 1 } }, 128, 96)).image;
+    assert.ok(mae(a, c) > 5, `fitted light changed the image by only ${mae(a, c)}`);
+    // New-style GLSL (matAlbedo(id,p)) with a pattern compiles and renders.
+    const src = readFileSync(join(ROOT, 'experiments/forma/room-blockout.forma'), 'utf8').replace('floor = box(8, 10.5, 0.1, z0=-0.1)', 'floor = box(8, 10.5, 0.1, z0=-0.1) | mat("terrazzo", color=(0.5,0.5,0.5))');
+    const d = (await renderScene(page, emitScene(compile(src)).glsl, CAM, 128, 96)).image;
+    assert.ok(mae(a, d) > 0.5, 'terrazzo floor should differ from the flat one');
+  } finally { await page.close(); }
+});

@@ -3,7 +3,7 @@
 // reference photo to the same size. Chromium runs WebGL on SwiftShader, so
 // results don't depend on a GPU.
 import { chromium } from 'playwright';
-import { fragmentSource } from '../translator/html.mjs';
+import { fragmentSource, lightUniforms } from '../translator/html.mjs';
 
 export function launch() {
   return chromium.launch({
@@ -46,7 +46,7 @@ export async function loadPhoto(page, photo, mime, width) {
 // Renders shaded (mode 0) and id (mode 1) passes at w x h. Returns
 // { image, ids } with ids a Uint8Array of material ids per pixel (0 = miss).
 export async function renderScene(page, glsl, camera, w, h) {
-  const r = await page.evaluate(({ fs, w, h, ro, ta, up, focal, hour }) => {
+  const r = await page.evaluate(({ fs, w, h, ro, ta, up, focal, hour, sun, light }) => {
     const cv = document.createElement('canvas');
     cv.width = w; cv.height = h;
     const gl = cv.getContext('webgl', { antialias: false, preserveDrawingBuffer: true, premultipliedAlpha: false });
@@ -75,6 +75,8 @@ export async function renderScene(page, glsl, camera, w, h) {
     gl.uniform3fv(U('uUp'), up);
     gl.uniform1f(U('uFocal'), focal);
     gl.uniform1f(U('uHour'), hour);
+    gl.uniform4fv(U('uSun'), sun);
+    gl.uniform4fv(U('uLight'), light);
     const pass = (mode) => {
       gl.uniform1f(U('uMode'), mode);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -88,7 +90,7 @@ export async function renderScene(page, glsl, camera, w, h) {
       return btoa(s);
     };
     return { shaded: pass(0), ids: pass(1) };
-  }, { fs: fragmentSource(glsl), w, h, ro: camera.ro, ta: camera.ta, up: camera.up ?? [0, 1, 0], focal: focalOf(camera), hour: camera.hour ?? 10 });
+  }, { fs: fragmentSource(glsl), w, h, ro: camera.ro, ta: camera.ta, up: camera.up ?? [0, 1, 0], focal: focalOf(camera), hour: camera.hour ?? 10, ...lightUniforms(camera.light) });
   const idRgba = b64ToBytes(r.ids);
   const ids = new Uint8Array(w * h);
   for (let p = 0; p < w * h; p++) ids[p] = idRgba[p * 4];
