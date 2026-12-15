@@ -1,0 +1,10 @@
+{
+ "_comment": "Pixels on photo.png (1536x1024), read off by hand. Corners are [x side, z side]: 1 = +x / +z (image-left / far).",
+ "table": { "feet": [[538, 978], [893, 868], [410, 903], [752, 825]], "topRow": 800,
+   "anchors": [[[1, 0], [538, 978]], [[0, 0], [893, 868]], [[1, 1], [410, 903]], [[0, 1], [752, 825]]] },
+ "sofa": { "feet": [[185, 865], [113, 812], [785, 700]], "armRow": 627, "backRow": 545,
+   "anchors": [[[1, 0], [185, 865]], [[1, 1], [113, 812]]] },
+ "lamp": { "base": [825, 690], "top": 350, "shadeBottom": 402, "shadeRight": 865 },
+ "window": { "topLeft": [57, 103], "bottomRight": [634, 541], "mullions": [238, 498], "bars": 10 },
+ "sunPatch": { "center": [1090, 835] }
+}

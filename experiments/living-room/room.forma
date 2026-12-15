@@ -1,0 +1,5 @@
+# Room shell solved from one photo (stage 1). Interior 6.812 x 5.825 x 2.982 m.
+floor = box(7.112, 6.125, 0.1, at=(-3.106, -2.612, 0), z0=-0.1)
+shell = box(7.112, 6.125, 3.132, at=(-3.106, -2.612, 0), z0=0)
+  | cut(box(6.812, 5.825, 2.982, at=(-3.106, -2.612, 0), z0=0))
+room = floor | add(shell)
